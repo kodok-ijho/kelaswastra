@@ -1,11 +1,9 @@
 node_modules/
 .next/
+.vercel/
 .env*
 !.env.example
 *.tsbuildinfo
 playwright-report/
 test-results/
 coverage/
-
-# Optional private preview helper build output; device credentials belong outside this repo.
-/tools/tailnet-preview/kelaswastra-tailnet

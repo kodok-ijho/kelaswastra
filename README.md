@@ -65,6 +65,6 @@ Akun layanan, kredensial, domain, materi asli, dan ketentuan komersial final bel
 
 ## Preview privat dari luar Wi-Fi
 
-Alamat LAN seperti `192.168.1.41:3000` tidak otomatis dapat diakses lewat 4G. Untuk preview privat melalui Tailscale, tersedia [helper tsnet](tools/tailnet-preview/README.md) yang meneruskan satu listener aplikasi ke localhost. Helper ini terpisah dari build/deployment Vercel dan memerlukan persetujuan perangkat pada akun Tailscale pengguna.
+Alamat LAN seperti `192.168.1.41:3000` tidak otomatis dapat diakses lewat 4G. Preview privat melalui Tailscale memakai helper tsnet khusus mesin pengembangan, yang disimpan di luar repository agar tidak terdeteksi sebagai aplikasi Go saat import Vercel. Helper tersebut meneruskan satu listener ke localhost dan memerlukan persetujuan perangkat pada akun Tailscale pengguna. Deployment Vercel memakai satu aplikasi Next.js dari root repository.
 
 Pada mesin pengembangan ini, aplikasi berjalan dalam sesi tmux `kelaswastra-preview`, sedangkan penghubung privat dalam `kelaswastra-tailnet`. Kredensial perangkat berada di direktori privat di luar repository. URL aplikasi Tailscale baru tersedia setelah persetujuan akun selesai; URL login perangkat bukan URL aplikasi.

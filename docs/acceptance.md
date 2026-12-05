@@ -1,5 +1,15 @@
 # Hasil validasi implementasi
 
+## Deployment satu aplikasi — 5 Desember 2026
+
+Repository memakai konfigurasi Vercel Next.js biasa pada root (`framework: nextjs`, `npm ci`, `npm run build`). Pemisahan service PDF yang sempat disiapkan lokal dibatalkan; frontend, API, dan PDF tetap satu aplikasi. Tidak ada binding yang diperlukan.
+
+Helper Tailscale dipindahkan ke direktori lokal di luar repository, beserta source-nya. Binary dan state perangkat yang sudah berada di luar repository tetap dipertahankan. Karena hanya satu `package.json` aplikasi yang tersisa dan tidak ada `go.mod` di repository, helper pengembangan tidak lagi menjadi kandidat aplikasi saat import Vercel.
+
+Verifikasi konfigurasi final: schema resmi Vercel valid; lint tanpa warning, typecheck, 23 pengujian pada 5 berkas, dan build produksi Next.js semuanya exit 0. Implementasi API, PDF, konfigurasi Next.js, serta workflow CI identik dengan versi sebelum percobaan pemisahan service.
+
+Deployment Vercel belum dijalankan pada tahap ini. Di halaman import, pilih Next.js / Import single project dengan root `.`. Tanpa environment layanan, deployment berjalan sebagai pratinjau publik hanya baca.
+
 Tanggal: 3 Desember 2026. Lingkungan: Node.js 22.23.3, npm 10.9.9, Next.js 16.5.0. Seluruh kode aplikasi berada di `/home/dev/project/KelasWastra`.
 
 ## Pemeriksaan yang dijalankan

@@ -68,12 +68,20 @@ Dokumentasi primer: [QRIS](https://developers.doku.com/accept-payments/direct-ap
 
 ## 5. Deploy Vercel
 
-1. Simpan proyek di repository Git milik tim, lalu import pada Vercel dengan preset Next.js, Node 22, `npm ci`, dan build `npm run build`.
+KelasWastra dideploy sebagai **satu proyek Next.js**, mencakup halaman, autentikasi, API, pembayaran, dan generator PDF sertifikat. Tidak membutuhkan Vercel Services atau binding antarlayanan. Supabase dan R2 tetap layanan eksternal sesuai konfigurasi di atas. Helper Tailscale hanya untuk mesin pengembangan dan disimpan di luar repository.
+
+1. Import repository `kodok-ijho/kelaswastra`, branch `main`. Pilih preset **Next.js** dengan **Root Directory `.`** dan Node 22. Jika halaman import masih menampilkan preset Services, pilih **Import single project** pada baris **Next.js /**. File `vercel.json` mengatur framework `nextjs`, install `npm ci`, dan build `npm run build`.
 2. Isi environment staging terlebih dahulu. Redeploy setelah perubahan environment, terutama public URL R2/Next public variables.
 3. Aplikasikan migrasi secara eksplisit sebelum deployment; deployment tidak menjalankan migrasi otomatis.
 4. Tambahkan domain HTTPS, cocokkan app URL, OAuth allowlist, CORS R2, dan Notification URL DOKU.
 5. Isi materi asli melalui dashboard dan uji semua alur sebelum menerbitkan kelas.
 6. Lengkapi identitas pengelola, kontak bantuan, ketentuan refund/pembelian, dan kebijakan operasional sebelum penjualan produksi. Informasi transaksi/progres dalam aplikasi sudah tersedia; naskah kebijakan bisnis final harus disetujui pengelola.
+
+Untuk preview awal, environment dapat dibiarkan kosong: deployment menampilkan katalog demonstrasi hanya baca. Login, kelas nyata, storage, serta pembayaran baru aktif setelah environment dan layanan terkait dikonfigurasi. Integrasi opsional Amazon S3 pada halaman import tidak dibutuhkan; aplikasi memakai Cloudflare R2.
+
+Seluruh route memakai path asli Next.js; jangan menambahkan rewrite catch-all ke halaman beranda karena akan mengganggu API/OAuth/webhook. Callback Google tetap `/auth/callback`, dan notifikasi DOKU tetap `/api/payments/doku/webhook`.
+
+Referensi: [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs).
 
 ## Pemantauan dan pemulihan
 
