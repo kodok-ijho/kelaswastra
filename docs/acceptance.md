@@ -1,5 +1,23 @@
 # Hasil validasi implementasi
 
+## Supabase cloud — 5 Desember 2026
+
+Koneksi MCP berhasil membaca proyek `kelaswastra` (`zfdivzudjcdoembpobnv`) di Singapura, status `ACTIVE_HEALTHY`. Sebelum penerapan, schema `public`, riwayat migrasi, dan daftar pengguna Auth masih kosong.
+
+Tiga migrasi awal diterapkan melalui MCP, diikuti migrasi `20261205144004_private_rls_helpers.sql` yang memindahkan fungsi bantu RLS ke schema internal. Checksum keempat berkas dicatat di `kw_schema_migrations`, sehingga skrip operator tetap mengenali migrasi yang sudah diterapkan lewat MCP.
+
+Verifikasi langsung pada cloud:
+
+- Ada 21 tabel publik, seluruhnya mengaktifkan RLS.
+- Role `anon`/`authenticated` tidak mendapat hak tulis tabel atau akses eksekusi fungsi bisnis publik berprivilege.
+- Empat helper RLS berada di `kw_private`, dengan search path kosong dan referensi schema eksplisit; helper tidak lagi menjadi RPC di `public`.
+- Query memakai role `anon` dapat membaca 6 kategori dan 0 kelas terbit, sesuai data awal. Tidak ada kursus atau akun pengguna fiktif yang dibuat.
+- Security Advisor: tidak ada WARN/ERROR. Empat INFO `rls_enabled_no_policy` pada tabel migrasi, payment events, playback sessions, dan rate limits disengaja: akses browser ditolak, operasi dilakukan oleh server. Jangan menambahkan policy publik hanya untuk menghilangkan INFO tersebut. [Penjelasan advisor](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy).
+- Health Advisor: tidak ada temuan.
+- Endpoint Auth dapat dijangkau menggunakan publishable key. Google belum aktif, email masih aktif, dan anonymous sign-in tidak aktif. Pengaturan provider tetap perlu disesuaikan sebelum login Google dibuka.
+
+Pengujian database lokal sesudah migrasi internal: 13 skenario lulus, termasuk tidak adanya RPC helper publik dan tetap berfungsinya katalog anonim. Lint tanpa warning, typecheck, dan seluruh 24 pengujian pada 5 berkas juga lulus. Database cloud ini belum dihubungkan ke environment Vercel; login Google dan admin pertama belum diverifikasi. Catatan historis di bawah berlaku untuk tahap implementasi sebelumnya.
+
 ## Deployment satu aplikasi — 5 Desember 2026
 
 Repository memakai konfigurasi Vercel Next.js biasa pada root (`framework: nextjs`, `npm ci`, `npm run build`). Pemisahan service PDF yang sempat disiapkan lokal dibatalkan; frontend, API, dan PDF tetap satu aplikasi. Tidak ada binding yang diperlukan.

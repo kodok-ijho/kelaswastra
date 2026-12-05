@@ -12,6 +12,8 @@ Semua akun Google adalah peserta. Peran tambahan disimpan di `user_roles`, tidak
 
 Pembacaan database oleh browser dibatasi RLS; browser tidak memperoleh hak tulis pada tabel bisnis. Mutasi route handlers memverifikasi pengguna lewat Supabase, memeriksa origin POST, memvalidasi input Zod, membatasi frekuensi, serta memeriksa kewenangan. Operasi transaksi atomik dijalankan melalui fungsi PostgreSQL yang hanya dapat dieksekusi service_role. Kunci service_role tidak pernah dikirim ke client.
 
+Empat fungsi bantu RLS (`kw_has_role`, `kw_can_edit`, `kw_has_access`, `kw_is_enrolled`) berada di schema `kw_private`, bukan schema Data API publik. Pemindahan mempertahankan dependensi policy yang sudah ada. Fungsi memakai nama tabel/schema yang eksplisit dan search path kosong. Role browser diberi EXECUTE agar policy dapat dievaluasi, tetapi helper tidak menjadi endpoint RPC publik. Jangan menambahkan `kw_private` ke daftar Exposed schemas pada Data API.
+
 Endpoint verifikasi/PDF sertifikat publik hanya mengembalikan satu sertifikat yang kodenya diketahui. Kode UUID acak mengurangi enumerasi; data publik terbatas pada identitas yang tercetak di sertifikat. Nomor pesanan, progres, dan profil lain tidak menjadi publik melalui endpoint ini.
 
 ## Materi dan versi

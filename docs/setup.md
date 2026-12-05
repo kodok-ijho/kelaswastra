@@ -8,6 +8,10 @@ Environment lokal disimpan di `.env.local` (diabaikan Git). Environment hosting 
 
 ## 2. Supabase dan Google
 
+Status per 5 Desember 2026: proyek Supabase `kelaswastra` (`zfdivzudjcdoembpobnv`, region `ap-southeast-1`) sudah diperiksa melalui MCP dan berstatus `ACTIVE_HEALTHY`. Empat migrasi repository sudah diterapkan serta dicatat dengan checksum pada `public.kw_schema_migrations`. Jangan menerapkan ulang SQL inisialisasi secara manual; skrip migrasi akan melewati berkas yang checksum-nya cocok.
+
+Database sudah siap, tetapi penghubungan environment Vercel, provider Google, pengujian login nyata, dan admin pertama masih menunggu konfigurasi akun. Pemeriksaan endpoint Auth menunjukkan Google belum aktif. URL callback untuk OAuth Client Google pada proyek ini adalah `https://zfdivzudjcdoembpobnv.supabase.co/auth/v1/callback`; ini berbeda dari callback aplikasi `/auth/callback`.
+
 1. Buat proyek Supabase. Salin Project URL, publishable key, serta service role key ke environment contoh.
 2. Ambil connection string PostgreSQL dari panel Connect untuk `DATABASE_URL`; gunakan SSL dan session pooler jika koneksi IPv6 langsung tidak tersedia.
 3. Jalankan `npm run db:migrate` terhadap staging. Migrasi dicatat dengan checksum dan dijalankan atomik; jangan mengubah file migrasi yang sudah diterapkan.

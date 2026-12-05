@@ -139,6 +139,21 @@ afterAll(async () => {
   await pg?.close();
 });
 describe('database authorization and atomic workflows', () => {
+  it('keeps RLS helpers outside public RPC while anonymous catalog access still works', async () => {
+    const f = await fixture();
+    const functions = await sql<{ name: string }>(
+      "select p.proname as name from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('kw_has_role','kw_can_edit','kw_has_access','kw_is_enrolled')",
+    );
+    expect(functions).toHaveLength(0);
+    await asUser('', 'anon');
+    try {
+      expect(await sql('select id from courses where id=$1', [f.cid])).toHaveLength(1);
+      expect(await sql('select id from categories')).toHaveLength(6);
+      await expect(sql('select * from user_roles')).rejects.toThrow('permission denied');
+    } finally {
+      await reset();
+    }
+  });
   it('publishes only reviewed, complete courses; teachers cannot self-publish or edit live content', async () => {
     const f = await fixture();
     await expect(sql('select kw_publish($1,$2)', [teacher, f.vid])).rejects.toThrow('Hanya admin');
