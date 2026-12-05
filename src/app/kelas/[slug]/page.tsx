@@ -1,0 +1,187 @@
+import Image from 'next/image';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import {
+  BookOpen,
+  Clock3,
+  Check,
+  PlayCircle,
+  FileText,
+  Award,
+  Infinity as InfinityIcon,
+  CalendarDays,
+  Download,
+} from 'lucide-react';
+import { courseBySlug, modulesFor, enrollmentFor } from '@/lib/server/data';
+import { currentActor } from '@/lib/server/auth';
+import { FabricArt } from '@/components/brand';
+import { EnrollButton } from '@/components/actions';
+import { Button } from '@/components/ui/button';
+import { duration, rupiah, accessLabel, accessActive } from '@/lib/domain/rules';
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const c = await courseBySlug((await params).slug);
+  return { title: c?.version.title || 'Kelas tidak ditemukan' };
+}
+export default async function CourseDetail({ params }: { params: Promise<{ slug: string }> }) {
+  const course = await courseBySlug((await params).slug);
+  if (!course) notFound();
+  const [modules, actor] = await Promise.all([modulesFor(course.version.id), currentActor()]);
+  const enrollment = actor && !course.demo ? await enrollmentFor(actor.id, course.id) : null;
+  return (
+    <>
+      <section className="detail-heading">
+        <div className="container">
+          <div className="breadcrumb">
+            <Link href="/kelas">Semua kelas</Link>
+            <span>/</span>
+            <span>{course.category?.name}</span>
+          </div>
+          <div className="detail-grid">
+            <div>
+              <div className="eyebrow">
+                {course.category?.name} <span>·</span> {course.version.level}
+              </div>
+              <h1>{course.version.title}</h1>
+              <p className="detail-subtitle">{course.version.subtitle}</p>
+              <div className="detail-meta">
+                <span>
+                  <BookOpen size={16} />
+                  {course.lesson_count} pelajaran
+                </span>
+                <span>
+                  <Clock3 size={16} />
+                  {duration(course.duration)}
+                </span>
+                <span>Bahasa Indonesia</span>
+              </div>
+              {course.instructors.length > 0 && (
+                <p className="muted" style={{ fontSize: 14, marginTop: 20 }}>
+                  Bersama {course.instructors.map((i) => i.full_name).join(', ')}
+                </p>
+              )}
+              {course.demo && (
+                <div className="notice">
+                  Kelas contoh. Harga dan materi belum merupakan penawaran aktif.
+                </div>
+              )}
+            </div>
+            <aside className="purchase-card">
+              <div className="purchase-cover">
+                {course.version.cover_url ? (
+                  <Image
+                    src={course.version.cover_url}
+                    alt="Sampul kelas"
+                    fill
+                    sizes="(max-width: 600px) 90vw, 35vw"
+                    style={{ objectFit: 'cover' }}
+                  />
+                ) : (
+                  <FabricArt
+                    kind={course.category?.slug === 'tenun' ? 'indigo' : 'batik'}
+                    id="detail-art"
+                  />
+                )}
+              </div>
+              <div className="purchase-card-body">
+                <strong className="price-big">
+                  {course.price ? rupiah(course.price) : 'Gratis'}
+                </strong>
+                <p className="purchase-note">
+                  {course.price ? 'Pembelian satu kali.' : 'Tanpa biaya.'}
+                </p>
+                {accessActive(enrollment) ? (
+                  <Button asChild className="full-width">
+                    <Link href={`/belajar/${course.id}`}>Lanjutkan belajar</Link>
+                  </Button>
+                ) : course.demo ? (
+                  <Button disabled className="full-width">
+                    Pendaftaran belum dibuka
+                  </Button>
+                ) : course.status === 'archived' ? (
+                  <div className="notice">Pendaftaran kelas ini sudah ditutup.</div>
+                ) : actor ? (
+                  <EnrollButton courseId={course.id} price={course.price} />
+                ) : (
+                  <Button asChild className="full-width">
+                    <Link href={`/masuk?next=${encodeURIComponent(`/kelas/${course.slug}`)}`}>
+                      Masuk untuk mengikuti kelas
+                    </Link>
+                  </Button>
+                )}
+                <ul className="purchase-benefits">
+                  <li>
+                    {course.access_days ? <CalendarDays size={16} /> : <InfinityIcon size={16} />}
+                    {accessLabel(course.access_days)}
+                  </li>
+                  <li>
+                    <PlayCircle size={16} />
+                    Video dan materi bacaan
+                  </li>
+                  <li>
+                    <Download size={16} />
+                    Lampiran sesuai materi kelas
+                  </li>
+                  <li>
+                    <Award size={16} />
+                    Sertifikat setelah persetujuan pengajar
+                  </li>
+                </ul>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+      <div className="container detail-body">
+        <div className="detail-content">
+          <section>
+            <h2>Tentang kelas ini</h2>
+            <p>{course.version.description}</p>
+          </section>
+          <section>
+            <h2>Yang akan kamu pelajari</h2>
+            <ul className="outcomes">
+              {course.version.outcomes.map((o, i) => (
+                <li key={i}>
+                  <Check size={17} />
+                  {o}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h2>Materi kelas</h2>
+            {modules.map((m, index) => (
+              <details className="module" key={m.id} open={index === 0}>
+                <summary>
+                  {m.title} <span className="muted"> · {m.lessons.length} pelajaran</span>
+                </summary>
+                <ul>
+                  {m.lessons.map((l) => (
+                    <li key={l.id}>
+                      {l.kind === 'video' ? <PlayCircle size={16} /> : <FileText size={16} />}{' '}
+                      {l.title}
+                      <span>{l.kind === 'video' ? duration(l.duration_seconds) : 'Bacaan'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </section>
+          {course.version.requirements && (
+            <section>
+              <h2>Sebelum memulai</h2>
+              <p>{course.version.requirements}</p>
+            </section>
+          )}
+        </div>
+        <aside className="side-note">
+          <h3>Syarat sertifikat</h3>
+          <p>
+            Tonton minimal 90% setiap video dan selesaikan semua bacaan, lalu ajukan sertifikat
+            untuk ditinjau pengajar.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}

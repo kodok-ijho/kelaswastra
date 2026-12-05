@@ -1,0 +1,200 @@
+import 'server-only';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+  HeadObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { env } from './config';
+import { db, must } from './supabase';
+import { HttpError } from './auth';
+import type { Actor, Asset } from '../types';
+import { requireEditor } from './auth';
+const client = () =>
+  new S3Client({
+    region: 'auto',
+    forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+    endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: env('R2_ACCESS_KEY_ID'),
+      secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
+    },
+  });
+const bucket = (kind: 'public' | 'private') =>
+  env(kind === 'public' ? 'R2_PUBLIC_BUCKET' : 'R2_PRIVATE_BUCKET');
+export function publicUrl(key: string) {
+  return `${env('R2_PUBLIC_URL').replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+export async function signedRead(asset: Asset, ttl = 900, download = false) {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: bucket(asset.bucket_kind),
+      Key: asset.object_key,
+      ...(download
+        ? {
+            ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(asset.filename)}`,
+          }
+        : {}),
+    }),
+    { expiresIn: Math.max(1, Math.min(ttl, 900)) },
+  );
+}
+export async function uploadStart(
+  actor: Actor,
+  input: {
+    courseId: string;
+    kind: 'video' | 'attachment' | 'cover';
+    filename: string;
+    contentType: string;
+    size: number;
+  },
+) {
+  await requireEditor(actor, input.courseId);
+  const rules = {
+    video: { types: ['video/mp4'], max: 2 * 1024 ** 3 },
+    attachment: { types: ['application/pdf'], max: 20 * 1024 ** 2 },
+    cover: { types: ['image/jpeg', 'image/png', 'image/webp'], max: 10 * 1024 ** 2 },
+  };
+  const rule = rules[input.kind];
+  if (!rule.types.includes(input.contentType) || input.size > rule.max)
+    throw new HttpError(
+      400,
+      'Format atau ukuran berkas tidak didukung. Video: MP4 2 GB; lampiran: PDF 20 MB; sampul: JPG/PNG/WebP 10 MB.',
+    );
+  const id = crypto.randomUUID(),
+    kind = input.kind === 'cover' ? 'public' : 'private';
+  const ext =
+    input.kind === 'video'
+      ? 'mp4'
+      : input.kind === 'attachment'
+        ? 'pdf'
+        : input.contentType.split('/')[1];
+  const key = `courses/${input.courseId}/${id}.${ext}`;
+  const multipart = input.size > 20 * 1024 ** 2;
+  const uploadId = multipart
+    ? (
+        await client().send(
+          new CreateMultipartUploadCommand({
+            Bucket: bucket(kind),
+            Key: key,
+            ContentType: input.contentType,
+          }),
+        )
+      ).UploadId
+    : null;
+  try {
+    must(
+      await db().from('assets').insert({
+        id,
+        course_id: input.courseId,
+        owner_id: actor.id,
+        object_key: key,
+        bucket_kind: kind,
+        kind: input.kind,
+        filename: input.filename,
+        content_type: input.contentType,
+        size_bytes: input.size,
+        upload_id: uploadId,
+      }),
+    );
+  } catch (error) {
+    if (uploadId)
+      await client().send(
+        new AbortMultipartUploadCommand({ Bucket: bucket(kind), Key: key, UploadId: uploadId }),
+      );
+    throw error;
+  }
+  const url = multipart
+    ? null
+    : await getSignedUrl(
+        client(),
+        new PutObjectCommand({ Bucket: bucket(kind), Key: key, ContentType: input.contentType }),
+        { expiresIn: 900 },
+      );
+  return { id, multipart, url, partSize: 10 * 1024 ** 2 };
+}
+export async function ownedUpload(actor: Actor, id: string) {
+  const asset: Asset = must(await db().from('assets').select('*').eq('id', id).single());
+  await requireEditor(actor, asset.course_id);
+  if (asset.status !== 'uploading') throw new HttpError(400, 'Unggahan sudah ditutup.');
+  return asset;
+}
+export async function uploadPart(actor: Actor, id: string, part: number) {
+  const a = await ownedUpload(actor, id);
+  if (!a.upload_id) throw new HttpError(400, 'Unggahan bukan multipart.');
+  return {
+    url: await getSignedUrl(
+      client(),
+      new UploadPartCommand({
+        Bucket: bucket(a.bucket_kind),
+        Key: a.object_key,
+        UploadId: a.upload_id,
+        PartNumber: part,
+      }),
+      { expiresIn: 900 },
+    ),
+  };
+}
+export async function uploadComplete(
+  actor: Actor,
+  id: string,
+  parts: { PartNumber: number; ETag: string }[],
+  duration?: number,
+) {
+  const a = await ownedUpload(actor, id);
+  if (a.kind === 'video' && (!duration || duration <= 0 || duration > 8 * 3600))
+    throw new HttpError(400, 'Durasi video tidak valid.');
+  if (a.upload_id) {
+    if (
+      parts.length !== Math.ceil(a.size_bytes / (10 * 1024 ** 2)) ||
+      parts.some((p, i) => p.PartNumber !== i + 1)
+    )
+      throw new HttpError(400, 'Bagian unggahan belum lengkap.');
+    await client().send(
+      new CompleteMultipartUploadCommand({
+        Bucket: bucket(a.bucket_kind),
+        Key: a.object_key,
+        UploadId: a.upload_id,
+        MultipartUpload: { Parts: parts },
+      }),
+    );
+  }
+  const head = await client().send(
+    new HeadObjectCommand({ Bucket: bucket(a.bucket_kind), Key: a.object_key }),
+  );
+  if (head.ContentLength !== a.size_bytes || head.ContentType !== a.content_type)
+    throw new HttpError(400, 'Berkas yang tersimpan tidak sesuai.');
+  must(
+    await db()
+      .from('assets')
+      .update({ status: 'ready', duration_seconds: a.kind === 'video' ? duration : null })
+      .eq('id', id),
+  );
+  return { id, url: a.kind === 'cover' ? publicUrl(a.object_key) : null, filename: a.filename };
+}
+export async function uploadAbort(actor: Actor, id: string) {
+  const a = await ownedUpload(actor, id);
+  if (a.upload_id)
+    await client()
+      .send(
+        new AbortMultipartUploadCommand({
+          Bucket: bucket(a.bucket_kind),
+          Key: a.object_key,
+          UploadId: a.upload_id,
+        }),
+      )
+      .catch(() => {});
+  await client().send(
+    new DeleteObjectCommand({ Bucket: bucket(a.bucket_kind), Key: a.object_key }),
+  );
+  must(await db().from('assets').update({ status: 'aborted' }).eq('id', id));
+}

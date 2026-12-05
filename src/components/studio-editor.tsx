@@ -1,0 +1,617 @@
+'use client';
+import Image from 'next/image';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button } from './ui/button';
+import { api } from '@/lib/utils';
+import { statusLabel } from '@/lib/domain/rules';
+import { Upload, type UploadedAsset } from './upload';
+import type { Course, Version, Category, Profile } from '@/lib/types';
+type DraftLesson = {
+  title: string;
+  kind: 'video' | 'reading';
+  body: string;
+  video_asset_id: string | null;
+  position: number;
+  attachments: string[];
+};
+type DraftModule = { title: string; position: number; lessons: DraftLesson[] };
+export type StudioData = {
+  course: Course;
+  version: Version;
+  assets: UploadedAsset[];
+  assignments: string[];
+  modules: DraftModule[];
+};
+export function StudioEditor({
+  initial,
+  categories,
+  instructors,
+  isAdmin,
+}: {
+  initial: StudioData;
+  categories: Category[];
+  instructors: Profile[];
+  isAdmin: boolean;
+}) {
+  const router = useRouter(),
+    [version, setVersion] = useState(initial.version),
+    [modules, setModules] = useState(initial.modules),
+    [assets, setAssets] = useState(initial.assets),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(''),
+    [error, setError] = useState(''),
+    [review, setReview] = useState('');
+  const [price, setPrice] = useState(initial.course.price),
+    [days, setDays] = useState(initial.course.access_days?.toString() || ''),
+    [assigned, setAssigned] = useState(initial.assignments),
+    [archived, setArchived] = useState(initial.course.status === 'archived');
+  const editable = version.status === 'draft';
+  function changeModule(i: number, update: Partial<DraftModule>) {
+    setModules((current) => current.map((m, j) => (j === i ? { ...m, ...update } : m)));
+  }
+  function changeLesson(mi: number, li: number, update: Partial<DraftLesson>) {
+    setModules((current) =>
+      current.map((m, i) =>
+        i === mi
+          ? { ...m, lessons: m.lessons.map((l, j) => (j === li ? { ...l, ...update } : l)) }
+          : m,
+      ),
+    );
+  }
+  async function perform(action: string, extra: Record<string, unknown> = {}, saveFirst = false) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      if (saveFirst || action === 'save')
+        await api('/api/studio/action', {
+          action: 'save',
+          versionId: version.id,
+          data: {
+            ...version,
+            outcomes: version.outcomes.map((x) => x.trim()).filter(Boolean),
+            modules: modules.map((m, i) => ({
+              ...m,
+              position: i,
+              lessons: m.lessons.map((l, j) => ({
+                ...l,
+                body: l.body || '',
+                video_asset_id: l.video_asset_id || null,
+                position: j,
+              })),
+            })),
+          },
+        });
+      if (action !== 'save')
+        await api('/api/studio/action', {
+          action,
+          versionId: version.id,
+          courseId: initial.course.id,
+          ...extra,
+        });
+      setMessage('Perubahan tersimpan.');
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Perubahan belum tersimpan.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="studio-grid">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void perform('save');
+          }}
+        >
+          <div className="panel">
+            <div className="panel-header">
+              <h2>Identitas kelas</h2>
+              <span className={`badge ${version.status}`}>{statusLabel(version.status)}</span>
+            </div>
+            {version.review_note && (
+              <div className="notice">Catatan admin: {version.review_note}</div>
+            )}
+            <fieldset disabled={!editable || busy} style={{ border: 0, padding: 0, margin: 0 }}>
+              <label className="field">
+                Judul kelas
+                <input
+                  required
+                  minLength={3}
+                  maxLength={180}
+                  value={version.title}
+                  onChange={(e) => setVersion({ ...version, title: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                Pengantar singkat
+                <input
+                  maxLength={300}
+                  value={version.subtitle}
+                  onChange={(e) => setVersion({ ...version, subtitle: e.target.value })}
+                />
+              </label>
+              <div className="form-grid">
+                <label className="field">
+                  Kategori
+                  <select
+                    value={version.category_id || ''}
+                    onChange={(e) =>
+                      setVersion({ ...version, category_id: e.target.value || null })
+                    }
+                  >
+                    <option value="">Pilih kategori</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Tingkat
+                  <select
+                    value={version.level}
+                    onChange={(e) => setVersion({ ...version, level: e.target.value })}
+                  >
+                    {['Pemula', 'Menengah', 'Lanjutan', 'Semua tingkat'].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="field">
+                Tentang kelas
+                <textarea
+                  value={version.description}
+                  maxLength={10000}
+                  onChange={(e) => setVersion({ ...version, description: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                Tujuan belajar (satu per baris)
+                <textarea
+                  value={version.outcomes.join('\n')}
+                  onChange={(e) => setVersion({ ...version, outcomes: e.target.value.split('\n') })}
+                />
+              </label>
+              <label className="field">
+                Persiapan dan prasyarat
+                <textarea
+                  maxLength={3000}
+                  value={version.requirements}
+                  onChange={(e) => setVersion({ ...version, requirements: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                Sampul kelas
+                <select
+                  value={version.cover_url || ''}
+                  onChange={(e) => setVersion({ ...version, cover_url: e.target.value || null })}
+                >
+                  <option value="">Pilih sampul yang telah diunggah</option>
+                  {assets
+                    .filter((a) => a.kind === 'cover')
+                    .map((a) => (
+                      <option key={a.id} value={a.url || ''}>
+                        {a.filename}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {version.cover_url && (
+                <Image
+                  src={version.cover_url}
+                  alt="Pratinjau sampul"
+                  width={600}
+                  height={340}
+                  style={{ height: 170, width: '100%', objectFit: 'cover', borderRadius: 4 }}
+                />
+              )}
+            </fieldset>
+          </div>
+          <div className="panel">
+            <h2>Kurikulum</h2>
+            <p>
+              Urutkan modul dan pelajaran dengan tombol naik/turun. Materi terbit tetap tersedia
+              pada versi peserta sebelumnya.
+            </p>
+            {modules.map((m, mi) => (
+              <section className="module-editor" key={mi}>
+                <div
+                  className="action-row"
+                  style={{ justifyContent: 'space-between', marginBottom: 12 }}
+                >
+                  <strong style={{ fontSize: 13 }}>Modul {mi + 1}</strong>
+                  {editable && (
+                    <div className="action-row">
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={mi === 0 || busy}
+                        onClick={() =>
+                          setModules((current) => {
+                            const next = [...current];
+                            [next[mi - 1], next[mi]] = [next[mi], next[mi - 1]];
+                            return next;
+                          })
+                        }
+                      >
+                        Naik
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={mi === modules.length - 1 || busy}
+                        onClick={() =>
+                          setModules((current) => {
+                            const next = [...current];
+                            [next[mi + 1], next[mi]] = [next[mi], next[mi + 1]];
+                            return next;
+                          })
+                        }
+                      >
+                        Turun
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button danger"
+                        disabled={busy}
+                        onClick={() => setModules((current) => current.filter((_, i) => i !== mi))}
+                      >
+                        Hapus modul
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <label className="field">
+                  Nama modul
+                  <input
+                    required
+                    disabled={!editable || busy}
+                    value={m.title}
+                    maxLength={180}
+                    onChange={(e) => changeModule(mi, { title: e.target.value })}
+                  />
+                </label>
+                {m.lessons.map((l, li) => (
+                  <div className="lesson-editor" key={li}>
+                    <div
+                      className="action-row"
+                      style={{ justifyContent: 'space-between', marginBottom: 15 }}
+                    >
+                      <span style={{ fontSize: 12 }}>Pelajaran {li + 1}</span>
+                      {editable && (
+                        <div className="action-row">
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={li === 0 || busy}
+                            onClick={() => {
+                              const list = [...m.lessons];
+                              [list[li - 1], list[li]] = [list[li], list[li - 1]];
+                              changeModule(mi, { lessons: list });
+                            }}
+                          >
+                            Naik
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={li === m.lessons.length - 1 || busy}
+                            onClick={() => {
+                              const list = [...m.lessons];
+                              [list[li + 1], list[li]] = [list[li], list[li + 1]];
+                              changeModule(mi, { lessons: list });
+                            }}
+                          >
+                            Turun
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button danger"
+                            aria-label={`Hapus pelajaran ${li + 1} modul ${mi + 1}`}
+                            disabled={busy}
+                            onClick={() =>
+                              changeModule(mi, { lessons: m.lessons.filter((_, i) => i !== li) })
+                            }
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <fieldset
+                      disabled={!editable || busy}
+                      style={{ border: 0, padding: 0, margin: 0 }}
+                    >
+                      <label className="field">
+                        Judul pelajaran
+                        <input
+                          required
+                          maxLength={180}
+                          value={l.title}
+                          onChange={(e) => changeLesson(mi, li, { title: e.target.value })}
+                        />
+                      </label>
+                      <label className="field">
+                        Jenis materi
+                        <select
+                          value={l.kind}
+                          onChange={(e) =>
+                            changeLesson(mi, li, {
+                              kind: e.target.value as 'video' | 'reading',
+                              video_asset_id: null,
+                            })
+                          }
+                        >
+                          <option value="video">Video</option>
+                          <option value="reading">Bacaan</option>
+                        </select>
+                      </label>
+                      {l.kind === 'video' && (
+                        <label className="field">
+                          Berkas video
+                          <select
+                            value={l.video_asset_id || ''}
+                            onChange={(e) =>
+                              changeLesson(mi, li, { video_asset_id: e.target.value || null })
+                            }
+                          >
+                            <option value="">Pilih video yang telah diunggah</option>
+                            {assets
+                              .filter((a) => a.kind === 'video')
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.filename}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="field">
+                        {l.kind === 'reading' ? 'Isi bacaan' : 'Catatan pelajaran (opsional)'}
+                        <textarea
+                          maxLength={100000}
+                          value={l.body || ''}
+                          onChange={(e) => changeLesson(mi, li, { body: e.target.value })}
+                        />
+                        <small>Teks biasa. Baris baru dipertahankan.</small>
+                      </label>
+                      {assets.some((a) => a.kind === 'attachment') && (
+                        <div style={{ marginBottom: 15 }}>
+                          <span style={{ fontSize: 12 }}>Lampiran PDF</span>
+                          {assets
+                            .filter((a) => a.kind === 'attachment')
+                            .map((a) => (
+                              <label className="checkbox-field" key={a.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={l.attachments.includes(a.id)}
+                                  onChange={(e) =>
+                                    changeLesson(mi, li, {
+                                      attachments: e.target.checked
+                                        ? [...l.attachments, a.id]
+                                        : l.attachments.filter((id) => id !== a.id),
+                                    })
+                                  }
+                                />
+                                {a.filename}
+                              </label>
+                            ))}
+                        </div>
+                      )}
+                    </fieldset>
+                  </div>
+                ))}
+                {editable && (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    style={{ marginTop: 14 }}
+                    onClick={() =>
+                      changeModule(mi, {
+                        lessons: [
+                          ...m.lessons,
+                          {
+                            title: '',
+                            kind: 'video',
+                            body: '',
+                            video_asset_id: null,
+                            position: m.lessons.length,
+                            attachments: [],
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus size={14} />
+                    Tambah pelajaran
+                  </Button>
+                )}
+              </section>
+            ))}
+            {editable && (
+              <Button
+                variant="outline"
+                type="button"
+                disabled={busy}
+                style={{ marginTop: 25 }}
+                onClick={() =>
+                  setModules([...modules, { title: '', position: modules.length, lessons: [] }])
+                }
+              >
+                <Plus size={15} />
+                Tambah modul
+              </Button>
+            )}
+          </div>
+          {editable && (
+            <div className="sticky-actions">
+              <Button type="submit" disabled={busy}>
+                Simpan draf
+              </Button>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => perform('submit', {}, true)}
+              >
+                Simpan & ajukan
+              </Button>
+              <span style={{ fontSize: 12, alignSelf: 'center' }} role="status">
+                {busy ? 'Menyimpan…' : message}
+              </span>
+            </div>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+        <aside>
+          <div className="panel">
+            <h3>Berkas kelas</h3>
+            <Upload
+              courseId={initial.course.id}
+              onComplete={(asset) => {
+                setAssets((current) => [asset, ...current]);
+                if (asset.kind === 'cover' && editable)
+                  setVersion((current) => ({ ...current, cover_url: asset.url }));
+              }}
+            />
+            <ul className="asset-list">
+              {assets.map((a) => (
+                <li key={a.id}>
+                  {a.filename}
+                  <small>
+                    {a.kind} · {(a.size_bytes / 1024 ** 2).toFixed(1)} MB
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {version.status === 'submitted' && isAdmin && (
+            <div className="panel">
+              <h3>Peninjauan admin</h3>
+              <Button disabled={busy} className="full-width" onClick={() => perform('publish')}>
+                Terbitkan kelas
+              </Button>
+              <label className="field" style={{ marginTop: 20 }}>
+                Catatan perbaikan
+                <textarea
+                  maxLength={3000}
+                  value={review}
+                  onChange={(e) => setReview(e.target.value)}
+                />
+              </label>
+              <Button
+                variant="outline"
+                disabled={busy || review.trim().length < 3}
+                onClick={() => perform('return', { note: review })}
+              >
+                Kembalikan draf
+              </Button>
+            </div>
+          )}
+          {['published', 'retired'].includes(version.status) && (
+            <div className="panel">
+              <h3>Revisi berikutnya</h3>
+              <p>Siapkan versi baru tanpa mengubah materi peserta yang sudah terdaftar.</p>
+              <Button style={{ marginTop: 15 }} disabled={busy} onClick={() => perform('revision')}>
+                Buat revisi
+              </Button>
+            </div>
+          )}
+          {isAdmin && (
+            <form
+              className="panel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void perform('settings', {
+                  price,
+                  accessDays: days ? Number(days) : null,
+                  instructors: assigned,
+                  archived,
+                });
+              }}
+            >
+              <h3>Penjualan & pengajar</h3>
+              <label className="field">
+                Harga (Rp)
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  value={price}
+                  onChange={(e) => setPrice(Number(e.target.value))}
+                />
+                <small>Isi 0 untuk kelas gratis.</small>
+              </label>
+              <label className="field">
+                Masa akses (hari)
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={days}
+                  onChange={(e) => setDays(e.target.value)}
+                />
+                <small>Kosongkan untuk tanpa batas waktu.</small>
+              </label>
+              <p style={{ fontSize: 12, marginBottom: 8 }}>Pengajar yang ditugaskan</p>
+              {instructors.map((p) => (
+                <label className="checkbox-field" key={p.id}>
+                  <input
+                    type="checkbox"
+                    checked={assigned.includes(p.id)}
+                    onChange={(e) =>
+                      setAssigned(
+                        e.target.checked
+                          ? [...assigned, p.id]
+                          : assigned.filter((id) => id !== p.id),
+                      )
+                    }
+                  />
+                  {p.full_name}
+                </label>
+              ))}
+              {!instructors.length && (
+                <p style={{ fontSize: 12 }}>Tambahkan pengajar melalui dashboard admin.</p>
+              )}
+              <label className="checkbox-field" style={{ marginBlock: 20 }}>
+                <input
+                  type="checkbox"
+                  checked={archived}
+                  onChange={(e) => setArchived(e.target.checked)}
+                />
+                Arsipkan kelas
+              </label>
+              <Button variant="outline" type="submit" disabled={busy}>
+                Simpan pengaturan
+              </Button>
+            </form>
+          )}
+          {message && (
+            <p className="form-success" role="status">
+              {message}
+            </p>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
