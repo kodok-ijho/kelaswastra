@@ -164,8 +164,95 @@ export async function studioAction(actor: Actor, input: unknown) {
         accessDays: z.number().int().min(1).max(3650).nullable(),
         instructors: z.array(uuid).max(20),
         archived: z.boolean(),
+        discount: z
+          .object({
+            type: z.enum(['percent', 'fixed_price']),
+            value: z.number().int().min(0).max(100000000),
+            periodMode: z.enum(['duration', 'date_range']),
+            durationDays: z.number().int().min(1).max(3650).nullable().optional(),
+            startDate: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .nullable()
+              .optional(),
+            endDate: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .nullable()
+              .optional(),
+            resetDuration: z.boolean().optional(),
+          })
+          .nullable()
+          .optional(),
       })
       .parse(data);
+
+    let discountType: 'percent' | 'fixed_price' | null = null;
+    let discountValue: number | null = null;
+    let discountPeriodMode: 'duration' | 'date_range' | null = null;
+    let discountDurationDays: number | null = null;
+    let discountStartsAt: string | null = null;
+    let discountEndsAt: string | null = null;
+
+    if (value.discount) {
+      if (value.price <= 0)
+        throw new HttpError(400, 'Diskon hanya berlaku untuk kelas berbayar (harga di atas Rp 0).');
+      if (value.discount.type === 'percent') {
+        if (value.discount.value < 1 || value.discount.value > 100)
+          throw new HttpError(400, 'Persentase diskon harus antara 1% sampai 100%.');
+      } else if (value.discount.value < 0 || value.discount.value >= value.price) {
+        throw new HttpError(400, 'Harga diskon harus lebih rendah dari harga normal.');
+      }
+
+      discountType = value.discount.type;
+      discountValue = value.discount.value;
+      discountPeriodMode = value.discount.periodMode;
+
+      if (value.discount.periodMode === 'duration') {
+        const days = value.discount.durationDays ?? null;
+        if (!days || days < 1 || days > 3650)
+          throw new HttpError(400, 'Durasi diskon harus antara 1 sampai 3650 hari.');
+        discountDurationDays = days;
+        const current = must(
+          await db()
+            .from('courses')
+            .select(
+              'discount_period_mode,discount_duration_days,discount_starts_at,discount_ends_at',
+            )
+            .eq('id', value.courseId)
+            .single(),
+        );
+        const keepExisting =
+          !value.discount.resetDuration &&
+          current.discount_period_mode === 'duration' &&
+          current.discount_duration_days === days &&
+          current.discount_starts_at &&
+          current.discount_ends_at;
+        if (keepExisting) {
+          discountStartsAt = current.discount_starts_at;
+          discountEndsAt = current.discount_ends_at;
+        } else {
+          const start = Date.now();
+          discountStartsAt = new Date(start).toISOString();
+          discountEndsAt = new Date(start + days * 24 * 60 * 60 * 1000).toISOString();
+        }
+      } else {
+        const startDate = value.discount.startDate;
+        const endDate = value.discount.endDate;
+        if (!startDate || !endDate)
+          throw new HttpError(400, 'Isi tanggal mulai dan tanggal berakhir diskon.');
+        const startMs = Date.parse(`${startDate}T00:00:00+07:00`);
+        const endMs = Date.parse(`${endDate}T23:59:59+07:00`);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs)
+          throw new HttpError(
+            400,
+            'Tanggal berakhir harus sama dengan atau setelah tanggal mulai.',
+          );
+        discountStartsAt = new Date(startMs).toISOString();
+        discountEndsAt = new Date(endMs).toISOString();
+      }
+    }
+
     await rpc('kw_course_settings', {
       p_actor: actor.id,
       p_course: value.courseId,
@@ -173,6 +260,12 @@ export async function studioAction(actor: Actor, input: unknown) {
       p_days: value.accessDays,
       p_instructors: value.instructors,
       p_archived: value.archived,
+      p_discount_type: discountType,
+      p_discount_value: discountValue,
+      p_discount_period_mode: discountPeriodMode,
+      p_discount_duration_days: discountDurationDays,
+      p_discount_starts_at: discountStartsAt,
+      p_discount_ends_at: discountEndsAt,
     });
     return { ok: true };
   }

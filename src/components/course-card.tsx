@@ -1,10 +1,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { CatalogCourse } from '@/lib/types';
-import { rupiah, duration } from '@/lib/domain/rules';
+import { coursePricing, rupiah, duration } from '@/lib/domain/rules';
 import { FabricArt } from './brand';
 
 export function CourseCard({ course }: { course: CatalogCourse }) {
+  const pricing = coursePricing(course);
   return (
     <article className="course-card">
       <Link
@@ -43,7 +44,15 @@ export function CourseCard({ course }: { course: CatalogCourse }) {
           <span>{course.lesson_count} pelajaran</span>
         </div>
         <div className="course-price">
-          <strong>{course.price ? rupiah(course.price) : 'Gratis'}</strong>
+          {pricing.hasActiveDiscount ? (
+            <div className="price-discount-row">
+              <strong>{pricing.finalPrice ? rupiah(pricing.finalPrice) : 'Gratis'}</strong>
+              <s className="price-original">{rupiah(pricing.basePrice)}</s>
+              <span className="discount-badge">-{pricing.discountPercent}%</span>
+            </div>
+          ) : (
+            <strong>{pricing.basePrice ? rupiah(pricing.basePrice) : 'Gratis'}</strong>
+          )}
         </div>
       </div>
     </article>

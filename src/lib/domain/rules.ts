@@ -1,4 +1,106 @@
-import type { Enrollment } from '../types';
+import type { Course, Enrollment } from '../types';
+export type CoursePricing = {
+  basePrice: number;
+  finalPrice: number;
+  hasActiveDiscount: boolean;
+  discountState: 'none' | 'scheduled' | 'active' | 'expired';
+  discountPercent: number;
+  savedAmount: number;
+  startsAt: string | null;
+  endsAt: string | null;
+};
+export function coursePricing(
+  course: Pick<
+    Course,
+    'price' | 'discount_type' | 'discount_value' | 'discount_starts_at' | 'discount_ends_at'
+  >,
+  now = Date.now(),
+): CoursePricing {
+  const basePrice = Math.max(0, Math.round(Number(course.price) || 0));
+  const type = course.discount_type ?? null;
+  const rawValue = course.discount_value ?? null;
+  const startsAt = course.discount_starts_at ?? null;
+  const endsAt = course.discount_ends_at ?? null;
+  const startMs = startsAt ? Date.parse(startsAt) : NaN;
+  const endMs = endsAt ? Date.parse(endsAt) : NaN;
+  const configured =
+    basePrice > 0 &&
+    (type === 'percent' || type === 'fixed_price') &&
+    rawValue !== null &&
+    Number.isFinite(startMs) &&
+    Number.isFinite(endMs) &&
+    endMs > startMs;
+  if (!configured) {
+    return {
+      basePrice,
+      finalPrice: basePrice,
+      hasActiveDiscount: false,
+      discountState: 'none',
+      discountPercent: 0,
+      savedAmount: 0,
+      startsAt: null,
+      endsAt: null,
+    };
+  }
+  const discountedPrice =
+    type === 'percent'
+      ? Math.max(0, Math.min(basePrice, Math.round((basePrice * (100 - rawValue)) / 100)))
+      : Math.max(0, Math.min(basePrice, Math.round(rawValue)));
+  const saved = Math.max(0, basePrice - discountedPrice);
+  const percent =
+    type === 'percent'
+      ? Math.max(0, Math.min(100, Math.round(rawValue)))
+      : basePrice > 0
+        ? Math.max(1, Math.min(100, Math.round((saved / basePrice) * 100)))
+        : 0;
+  if (now < startMs) {
+    return {
+      basePrice,
+      finalPrice: basePrice,
+      hasActiveDiscount: false,
+      discountState: 'scheduled',
+      discountPercent: percent,
+      savedAmount: saved,
+      startsAt,
+      endsAt,
+    };
+  }
+  if (now > endMs) {
+    return {
+      basePrice,
+      finalPrice: basePrice,
+      hasActiveDiscount: false,
+      discountState: 'expired',
+      discountPercent: percent,
+      savedAmount: saved,
+      startsAt,
+      endsAt,
+    };
+  }
+  return {
+    basePrice,
+    finalPrice: discountedPrice,
+    hasActiveDiscount: saved > 0,
+    discountState: saved > 0 ? 'active' : 'none',
+    discountPercent: saved > 0 ? percent : 0,
+    savedAmount: saved,
+    startsAt,
+    endsAt,
+  };
+}
+export function jakartaDateInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
 export function accessActive(
   enrollment: Pick<Enrollment, 'expires_at' | 'revoked_at'> | null | undefined,
   now = Date.now(),

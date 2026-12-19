@@ -2,7 +2,7 @@ import 'server-only';
 import { randomInt } from 'node:crypto';
 import { db, must, maybe } from './supabase';
 import { HttpError } from './auth';
-import { accessActive } from '../domain/rules';
+import { accessActive, coursePricing } from '../domain/rules';
 import { generateQris, queryQris } from './doku';
 import type { Actor, Order } from '../types';
 import { rpc } from './http';
@@ -26,7 +26,8 @@ export async function createOrder(actor: Actor, courseId: string) {
   );
   if (accessActive(enrollment))
     throw new HttpError(409, 'Anda sudah memiliki akses aktif ke kelas ini.');
-  if (course.price === 0) {
+  const pricing = coursePricing(course);
+  if (pricing.finalPrice === 0) {
     await rpc('kw_enroll_free', { p_user: actor.id, p_course: courseId });
     return { free: true, courseId };
   }
@@ -39,7 +40,10 @@ export async function createOrder(actor: Actor, courseId: string) {
       .eq('status', 'pending')
       .maybeSingle(),
   );
-  if (order && Date.parse(order.expires_at) <= Date.now()) {
+  if (
+    order &&
+    (Date.parse(order.expires_at) <= Date.now() || order.amount !== pricing.finalPrice)
+  ) {
     // Query the gateway before expiring an order; a payment may have arrived late.
     if (order.provider_reference) {
       await syncOrder(order);
@@ -69,7 +73,7 @@ export async function createOrder(actor: Actor, courseId: string) {
         user_id: actor.id,
         course_id: courseId,
         version_id: enrollment?.version_id || course.published_version_id,
-        amount: course.price,
+        amount: pricing.finalPrice,
         course_title: version.title,
         access_days: course.access_days,
         partner_reference: `${Date.now()}${randomInt(100000000, 999999999)}`,

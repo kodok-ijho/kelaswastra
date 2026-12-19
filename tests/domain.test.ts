@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   accessActive,
+  coursePricing,
   safeNext,
   mergeSegments,
   parseDokuAmount,
@@ -47,5 +48,53 @@ describe('learning and access rules', () => {
     expect(mapDokuStatus('03')).toBe('pending');
     expect(() => mapDokuStatus('99')).toThrow();
     expect(() => mapDokuStatus('07')).toThrow();
+  });
+  it('computes percentage and fixed-price discounts strictly within the active period', () => {
+    const start = '2026-12-20T00:00:00+07:00';
+    const end = '2026-12-27T23:59:59+07:00';
+    const inside = Date.parse('2026-12-22T10:00:00+07:00');
+    const before = Date.parse('2026-12-19T23:00:00+07:00');
+    const after = Date.parse('2026-12-28T00:00:00+07:00');
+
+    const pctCourse = {
+      price: 200000,
+      discount_type: 'percent' as const,
+      discount_value: 25,
+      discount_starts_at: start,
+      discount_ends_at: end,
+    };
+    expect(coursePricing(pctCourse, inside)).toMatchObject({
+      basePrice: 200000,
+      finalPrice: 150000,
+      hasActiveDiscount: true,
+      discountState: 'active',
+      discountPercent: 25,
+      savedAmount: 50000,
+    });
+    expect(coursePricing(pctCourse, before)).toMatchObject({
+      finalPrice: 200000,
+      hasActiveDiscount: false,
+      discountState: 'scheduled',
+    });
+    expect(coursePricing(pctCourse, after)).toMatchObject({
+      finalPrice: 200000,
+      hasActiveDiscount: false,
+      discountState: 'expired',
+    });
+
+    const fixedCourse = {
+      price: 250000,
+      discount_type: 'fixed_price' as const,
+      discount_value: 150000,
+      discount_starts_at: start,
+      discount_ends_at: end,
+    };
+    expect(coursePricing(fixedCourse, inside)).toMatchObject({
+      basePrice: 250000,
+      finalPrice: 150000,
+      hasActiveDiscount: true,
+      discountPercent: 40,
+      savedAmount: 100000,
+    });
   });
 });

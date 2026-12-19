@@ -2,6 +2,8 @@ export type Role = 'admin' | 'instructor';
 export type Profile = { id: string; full_name: string; avatar_url: string | null };
 export type Actor = Profile & { roles: Role[] };
 export type Category = { id: string; name: string; slug: string };
+export type DiscountType = 'percent' | 'fixed_price';
+export type DiscountPeriodMode = 'duration' | 'date_range';
 export type Course = {
   id: string;
   slug: string;
@@ -9,6 +11,12 @@ export type Course = {
   price: number;
   access_days: number | null;
   published_version_id: string | null;
+  discount_type?: DiscountType | null;
+  discount_value?: number | null;
+  discount_period_mode?: DiscountPeriodMode | null;
+  discount_duration_days?: number | null;
+  discount_starts_at?: string | null;
+  discount_ends_at?: string | null;
 };
 export type Version = {
   id: string;

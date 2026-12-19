@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import type { CatalogCourse, Category } from '@/lib/types';
+import { coursePricing } from '@/lib/domain/rules';
 import { CourseCard } from './course-card';
 
 export function Catalog({
@@ -27,7 +28,10 @@ export function Catalog({
     (c) =>
       (!category || c.category?.slug === category) &&
       (!level || c.version.level === level) &&
-      (!price || (price === 'gratis' ? c.price === 0 : c.price > 0)) &&
+      (!price ||
+        (price === 'gratis'
+          ? coursePricing(c).finalPrice === 0
+          : coursePricing(c).finalPrice > 0)) &&
       `${c.version.title} ${c.version.subtitle} ${c.category?.name} ${c.instructors.map((i) => i.full_name).join(' ')}`
         .toLocaleLowerCase('id')
         .includes(query.trim().toLocaleLowerCase('id')),

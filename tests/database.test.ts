@@ -486,4 +486,89 @@ describe('database authorization and atomic workflows', () => {
       await reset();
     }
   });
+  it('validates course discounts, computes effective price, and allows free enrollment during 100% promo only', async () => {
+    const f = await fixture();
+    const start = new Date(Date.now() - 60_000).toISOString();
+    const end = new Date(Date.now() + 7 * 86_400_000).toISOString();
+
+    await expect(
+      sql('select kw_course_settings($1,$2,200000,30,$3,false,$4,$5,$6,$7,$8,$9)', [
+        admin,
+        f.cid,
+        [teacher],
+        'fixed_price',
+        250000,
+        'duration',
+        7,
+        start,
+        end,
+      ]),
+    ).rejects.toThrow('lebih rendah');
+
+    await sql('select kw_course_settings($1,$2,200000,30,$3,false,$4,$5,$6,$7,$8,$9)', [
+      admin,
+      f.cid,
+      [teacher],
+      'percent',
+      25,
+      'duration',
+      7,
+      start,
+      end,
+    ]);
+    expect(
+      (
+        await sql<{ eff: number }>(
+          'select kw_effective_price(c, now()) eff from courses c where id=$1',
+          [f.cid],
+        )
+      )[0].eff,
+    ).toBe(150000);
+    await expect(sql('select kw_enroll_free($1,$2)', [learner, f.cid])).rejects.toThrow('gratis');
+
+    await sql('select kw_course_settings($1,$2,200000,30,$3,false,$4,$5,$6,$7,$8,$9)', [
+      admin,
+      f.cid,
+      [teacher],
+      'fixed_price',
+      0,
+      'date_range',
+      null,
+      start,
+      end,
+    ]);
+    expect(
+      (
+        await sql<{ eff: number }>(
+          'select kw_effective_price(c, now()) eff from courses c where id=$1',
+          [f.cid],
+        )
+      )[0].eff,
+    ).toBe(0);
+    const eid = (await sql<{ id: string }>('select kw_enroll_free($1,$2) id', [learner, f.cid]))[0]
+      .id;
+    expect(eid).toBeTruthy();
+
+    const expiredStart = new Date(Date.now() - 10 * 86_400_000).toISOString();
+    const expiredEnd = new Date(Date.now() - 86_400_000).toISOString();
+    await sql('select kw_course_settings($1,$2,200000,30,$3,false,$4,$5,$6,$7,$8,$9)', [
+      admin,
+      f.cid,
+      [teacher],
+      'percent',
+      100,
+      'date_range',
+      null,
+      expiredStart,
+      expiredEnd,
+    ]);
+    expect(
+      (
+        await sql<{ eff: number }>(
+          'select kw_effective_price(c, now()) eff from courses c where id=$1',
+          [f.cid],
+        )
+      )[0].eff,
+    ).toBe(200000);
+  });
 });

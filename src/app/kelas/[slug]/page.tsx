@@ -17,7 +17,14 @@ import { currentActor } from '@/lib/server/auth';
 import { FabricArt } from '@/components/brand';
 import { EnrollButton } from '@/components/actions';
 import { Button } from '@/components/ui/button';
-import { duration, rupiah, accessLabel, accessActive } from '@/lib/domain/rules';
+import {
+  coursePricing,
+  dateLabel,
+  duration,
+  rupiah,
+  accessLabel,
+  accessActive,
+} from '@/lib/domain/rules';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const c = await courseBySlug((await params).slug);
   return { title: c?.version.title || 'Kelas tidak ditemukan' };
@@ -27,6 +34,7 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
   if (!course) notFound();
   const [modules, actor] = await Promise.all([modulesFor(course.version.id), currentActor()]);
   const enrollment = actor && !course.demo ? await enrollmentFor(actor.id, course.id) : null;
+  const pricing = coursePricing(course);
   return (
     <>
       <section className="detail-heading">
@@ -83,12 +91,31 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
                 )}
               </div>
               <div className="purchase-card-body">
-                <strong className="price-big">
-                  {course.price ? rupiah(course.price) : 'Gratis'}
-                </strong>
-                <p className="purchase-note">
-                  {course.price ? 'Pembelian satu kali.' : 'Tanpa biaya.'}
-                </p>
+                {pricing.hasActiveDiscount ? (
+                  <>
+                    <div className="price-discount-stack">
+                      <strong className="price-big">
+                        {pricing.finalPrice ? rupiah(pricing.finalPrice) : 'Gratis'}
+                      </strong>
+                      <div className="price-discount-meta">
+                        <s className="price-original">{rupiah(pricing.basePrice)}</s>
+                        <span className="discount-badge">Hemat {pricing.discountPercent}%</span>
+                      </div>
+                    </div>
+                    <p className="purchase-note">
+                      Promo berlaku hingga {dateLabel(pricing.endsAt)}.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <strong className="price-big">
+                      {pricing.basePrice ? rupiah(pricing.basePrice) : 'Gratis'}
+                    </strong>
+                    <p className="purchase-note">
+                      {pricing.basePrice ? 'Pembelian satu kali.' : 'Tanpa biaya.'}
+                    </p>
+                  </>
+                )}
                 {accessActive(enrollment) ? (
                   <Button asChild className="full-width">
                     <Link href={`/belajar/${course.id}`}>Lanjutkan belajar</Link>
@@ -100,7 +127,7 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
                 ) : course.status === 'archived' ? (
                   <div className="notice">Pendaftaran kelas ini sudah ditutup.</div>
                 ) : actor ? (
-                  <EnrollButton courseId={course.id} price={course.price} />
+                  <EnrollButton courseId={course.id} price={pricing.finalPrice} />
                 ) : (
                   <Button asChild className="full-width">
                     <Link href={`/masuk?next=${encodeURIComponent(`/kelas/${course.slug}`)}`}>

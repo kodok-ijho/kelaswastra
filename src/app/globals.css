@@ -2459,3 +2459,119 @@ td small {
   color: var(--muted);
   opacity: 1;
 }
+
+.discount-settings {
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #faf9f4;
+}
+.discount-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.discount-fields {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.discount-fields .field {
+  margin-bottom: 0;
+}
+.discount-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.discount-choice legend {
+  font-size: 12px;
+  color: var(--ink);
+  margin-bottom: 8px;
+  padding: 0;
+}
+.choice-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.choice-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: #fff;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.choice-pill:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--cream);
+  font-weight: 500;
+}
+.choice-pill input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+  flex-shrink: 0;
+}
+.discount-date-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.discount-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #f0f2ea;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink);
+}
+.discount-preview small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.price-discount-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.price-discount-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.price-discount-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.price-original {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.discount-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #f7e8e0;
+  color: #8a3c22;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}

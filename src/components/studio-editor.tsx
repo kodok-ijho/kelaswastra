@@ -5,9 +5,22 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { api } from '@/lib/utils';
-import { statusLabel } from '@/lib/domain/rules';
+import {
+  coursePricing,
+  dateLabel,
+  jakartaDateInput,
+  rupiah,
+  statusLabel,
+} from '@/lib/domain/rules';
 import { Upload, type UploadedAsset } from './upload';
-import type { Course, Version, Category, Profile } from '@/lib/types';
+import type {
+  Course,
+  Version,
+  Category,
+  Profile,
+  DiscountType,
+  DiscountPeriodMode,
+} from '@/lib/types';
 type DraftLesson = {
   title: string;
   kind: 'video' | 'reading';
@@ -47,7 +60,76 @@ export function StudioEditor({
   const [price, setPrice] = useState(initial.course.price),
     [days, setDays] = useState(initial.course.access_days?.toString() || ''),
     [assigned, setAssigned] = useState(initial.assignments),
-    [archived, setArchived] = useState(initial.course.status === 'archived');
+    [archived, setArchived] = useState(initial.course.status === 'archived'),
+    [discountEnabled, setDiscountEnabled] = useState(Boolean(initial.course.discount_type)),
+    [discountType, setDiscountType] = useState<DiscountType>(
+      initial.course.discount_type ?? 'percent',
+    ),
+    [discountValue, setDiscountValue] = useState(initial.course.discount_value?.toString() ?? ''),
+    [discountPeriodMode, setDiscountPeriodMode] = useState<DiscountPeriodMode>(
+      initial.course.discount_period_mode ?? 'duration',
+    ),
+    [discountDurationDays, setDiscountDurationDays] = useState(
+      initial.course.discount_duration_days?.toString() ?? '7',
+    ),
+    [discountStartDate, setDiscountStartDate] = useState(
+      () =>
+        jakartaDateInput(initial.course.discount_starts_at) ||
+        jakartaDateInput(new Date().toISOString()),
+    ),
+    [discountEndDate, setDiscountEndDate] = useState(
+      () =>
+        jakartaDateInput(initial.course.discount_ends_at) ||
+        jakartaDateInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()),
+    ),
+    [resetDuration, setResetDuration] = useState(false);
+
+  const numericDiscountValue = discountValue === '' ? NaN : Number(discountValue);
+  const numericDurationDays = discountDurationDays === '' ? NaN : Number(discountDurationDays);
+  const hasSavedDuration =
+    initial.course.discount_period_mode === 'duration' &&
+    Boolean(initial.course.discount_starts_at && initial.course.discount_ends_at);
+  const discountValidationError = (() => {
+    if (!discountEnabled) return '';
+    if (price <= 0) return 'Diskon hanya berlaku untuk kelas berbayar (harga di atas Rp 0).';
+    if (!Number.isInteger(numericDiscountValue))
+      return discountType === 'percent'
+        ? 'Isi persentase diskon berupa angka bulat (1–100%).'
+        : 'Isi harga diskon berupa angka bulat.';
+    if (discountType === 'percent' && (numericDiscountValue < 1 || numericDiscountValue > 100))
+      return 'Persentase diskon harus antara 1% sampai 100%.';
+    if (
+      discountType === 'fixed_price' &&
+      (numericDiscountValue < 0 || numericDiscountValue >= price)
+    )
+      return 'Harga diskon harus lebih rendah dari harga normal.';
+    if (discountPeriodMode === 'duration') {
+      if (
+        !Number.isInteger(numericDurationDays) ||
+        numericDurationDays < 1 ||
+        numericDurationDays > 3650
+      )
+        return 'Durasi diskon harus antara 1 sampai 3650 hari.';
+    } else {
+      if (!discountStartDate || !discountEndDate)
+        return 'Pilih tanggal mulai dan tanggal berakhir diskon.';
+      if (discountEndDate < discountStartDate)
+        return 'Tanggal berakhir harus sama dengan atau setelah tanggal mulai.';
+    }
+    return '';
+  })();
+  const discountPreviewPrice =
+    discountEnabled && !discountValidationError
+      ? discountType === 'percent'
+        ? Math.max(0, Math.min(price, Math.round((price * (100 - numericDiscountValue)) / 100)))
+        : Math.max(0, Math.min(price, numericDiscountValue))
+      : null;
+  const discountPreviewPercent =
+    discountPreviewPrice !== null && price > 0
+      ? discountType === 'percent'
+        ? numericDiscountValue
+        : Math.max(1, Math.min(100, Math.round(((price - discountPreviewPrice) / price) * 100)))
+      : 0;
   const [editingAssetId, setEditingAssetId] = useState<string | null>(null),
     [assetName, setAssetName] = useState(''),
     [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null),
@@ -771,27 +853,264 @@ export function StudioEditor({
               className="panel"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (discountValidationError) {
+                  setError(discountValidationError);
+                  return;
+                }
                 void perform('settings', {
                   price,
                   accessDays: days ? Number(days) : null,
                   instructors: assigned,
                   archived,
-                });
+                  discount:
+                    discountEnabled && price > 0
+                      ? {
+                          type: discountType,
+                          value: numericDiscountValue,
+                          periodMode: discountPeriodMode,
+                          durationDays:
+                            discountPeriodMode === 'duration' ? numericDurationDays : null,
+                          startDate: discountPeriodMode === 'date_range' ? discountStartDate : null,
+                          endDate: discountPeriodMode === 'date_range' ? discountEndDate : null,
+                          resetDuration:
+                            discountPeriodMode === 'duration' ? resetDuration : undefined,
+                        }
+                      : null,
+                }).then(() => setResetDuration(false));
               }}
             >
               <h3>Penjualan & pengajar</h3>
               <label className="field">
-                Harga (Rp)
+                Harga normal (Rp)
                 <input
                   required
                   type="number"
                   min={0}
                   max={100000000}
                   value={price}
-                  onChange={(e) => setPrice(Number(e.target.value))}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setPrice(next);
+                    if (next <= 0) setDiscountEnabled(false);
+                  }}
                 />
                 <small>Isi 0 untuk kelas gratis.</small>
               </label>
+              <div className="discount-settings">
+                <label className="checkbox-field" style={{ marginBlock: 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={discountEnabled && price > 0}
+                    disabled={price <= 0}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setDiscountEnabled(next);
+                      if (next && !discountValue) {
+                        setDiscountValue(
+                          discountType === 'percent'
+                            ? '20'
+                            : String(Math.max(0, Math.floor(price * 0.8))),
+                        );
+                      }
+                    }}
+                  />
+                  Aktifkan diskon
+                </label>
+                {price <= 0 && (
+                  <small className="discount-hint">
+                    Isi harga di atas Rp 0 untuk mengaktifkan diskon.
+                  </small>
+                )}
+                {discountEnabled && price > 0 && (
+                  <div className="discount-fields">
+                    <fieldset className="discount-choice">
+                      <legend>Jenis diskon</legend>
+                      <div className="choice-row">
+                        <label className="choice-pill">
+                          <input
+                            type="radio"
+                            name="discountType"
+                            value="percent"
+                            checked={discountType === 'percent'}
+                            onChange={() => {
+                              setDiscountType('percent');
+                              setDiscountValue('20');
+                            }}
+                          />
+                          <span>Persentase (%)</span>
+                        </label>
+                        <label className="choice-pill">
+                          <input
+                            type="radio"
+                            name="discountType"
+                            value="fixed_price"
+                            checked={discountType === 'fixed_price'}
+                            onChange={() => {
+                              setDiscountType('fixed_price');
+                              setDiscountValue(String(Math.max(0, Math.floor(price * 0.8))));
+                            }}
+                          />
+                          <span>Harga diskon (Rp)</span>
+                        </label>
+                      </div>
+                    </fieldset>
+                    {discountType === 'percent' ? (
+                      <label className="field">
+                        Persentase diskon (%)
+                        <input
+                          required
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={discountValue}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                          placeholder="Contoh: 25"
+                        />
+                        <small>Isi 1–100 (isi 100 untuk gratis selama promo).</small>
+                      </label>
+                    ) : (
+                      <label className="field">
+                        Harga setelah diskon (Rp)
+                        <input
+                          required
+                          type="number"
+                          min={0}
+                          max={Math.max(0, price - 1)}
+                          value={discountValue}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                          placeholder={`Di bawah ${rupiah(price)}`}
+                        />
+                        <small>Harga jual selama promo (harus di bawah harga normal).</small>
+                      </label>
+                    )}
+                    <fieldset className="discount-choice">
+                      <legend>Periode diskon</legend>
+                      <div className="choice-row">
+                        <label className="choice-pill">
+                          <input
+                            type="radio"
+                            name="discountPeriodMode"
+                            value="duration"
+                            checked={discountPeriodMode === 'duration'}
+                            onChange={() => setDiscountPeriodMode('duration')}
+                          />
+                          <span>Durasi (hari)</span>
+                        </label>
+                        <label className="choice-pill">
+                          <input
+                            type="radio"
+                            name="discountPeriodMode"
+                            value="date_range"
+                            checked={discountPeriodMode === 'date_range'}
+                            onChange={() => setDiscountPeriodMode('date_range')}
+                          />
+                          <span>Tanggal mulai &amp; berakhir</span>
+                        </label>
+                      </div>
+                    </fieldset>
+                    {discountPeriodMode === 'duration' ? (
+                      <>
+                        <label className="field">
+                          Durasi diskon (hari)
+                          <input
+                            required
+                            type="number"
+                            min={1}
+                            max={3650}
+                            value={discountDurationDays}
+                            onChange={(e) => setDiscountDurationDays(e.target.value)}
+                            placeholder="Contoh: 7"
+                          />
+                          <small>
+                            {hasSavedDuration &&
+                            !resetDuration &&
+                            String(initial.course.discount_duration_days) === discountDurationDays
+                              ? `Periode tersimpan: ${dateLabel(initial.course.discount_starts_at ?? null)} s.d. ${dateLabel(initial.course.discount_ends_at ?? null)}.`
+                              : 'Dihitung mulai saat pengaturan disimpan.'}
+                          </small>
+                        </label>
+                        {hasSavedDuration &&
+                          String(initial.course.discount_duration_days) ===
+                            discountDurationDays && (
+                            <label className="checkbox-field" style={{ marginTop: -8 }}>
+                              <input
+                                type="checkbox"
+                                checked={resetDuration}
+                                onChange={(e) => setResetDuration(e.target.checked)}
+                              />
+                              Mulai hitung ulang durasi dari sekarang
+                            </label>
+                          )}
+                      </>
+                    ) : (
+                      <div className="discount-date-grid">
+                        <label className="field">
+                          Tanggal mulai
+                          <input
+                            required
+                            type="date"
+                            value={discountStartDate}
+                            onChange={(e) => setDiscountStartDate(e.target.value)}
+                          />
+                        </label>
+                        <label className="field">
+                          Tanggal berakhir
+                          <input
+                            required
+                            type="date"
+                            min={discountStartDate || undefined}
+                            value={discountEndDate}
+                            onChange={(e) => setDiscountEndDate(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    )}
+                    {discountValidationError ? (
+                      <p className="form-error" style={{ marginTop: 0 }}>
+                        {discountValidationError}
+                      </p>
+                    ) : (
+                      discountPreviewPrice !== null && (
+                        <div className="discount-preview">
+                          <strong>
+                            Harga tayang:{' '}
+                            {discountPreviewPrice === 0 ? 'Gratis' : rupiah(discountPreviewPrice)}
+                          </strong>
+                          <small>
+                            Hemat {rupiah(price - discountPreviewPrice)} ({discountPreviewPercent}%)
+                            dari {rupiah(price)}.
+                          </small>
+                          {initial.course.discount_type &&
+                            (() => {
+                              const savedPricing = coursePricing(initial.course);
+                              if (savedPricing.discountState === 'active')
+                                return (
+                                  <small>
+                                    Status tersimpan: Aktif s.d. {dateLabel(savedPricing.endsAt)}.
+                                  </small>
+                                );
+                              if (savedPricing.discountState === 'scheduled')
+                                return (
+                                  <small>
+                                    Status tersimpan: Terjadwal mulai{' '}
+                                    {dateLabel(savedPricing.startsAt)}.
+                                  </small>
+                                );
+                              if (savedPricing.discountState === 'expired')
+                                return (
+                                  <small>
+                                    Status tersimpan: Berakhir pada {dateLabel(savedPricing.endsAt)}
+                                    .
+                                  </small>
+                                );
+                              return null;
+                            })()}
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
               <label className="field">
                 Masa akses (hari)
                 <input
