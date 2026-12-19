@@ -13,11 +13,7 @@ export default async function Home() {
       <section className="discovery-hero">
         <div className="container discovery-grid">
           <div className="discovery-copy">
-            <h1>
-              Belajar batik,
-              <br />
-              tenun &amp; tekstil.
-            </h1>
+            <h1>Pengetahuan Busana, Tekstil, dan Kain Tradisional Nusantara</h1>
             <p>Kelas video berbahasa Indonesia, dari dasar hingga praktik.</p>
             <Form
               action="/kelas"

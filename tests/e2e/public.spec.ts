@@ -6,7 +6,11 @@ test('focused discovery, search and course filters work on desktop and mobile', 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /Belajar batik/ })).toBeVisible();
+  await expect(
+    page.getByRole('heading', {
+      name: /Pengetahuan Busana, Tekstil, dan Kain Tradisional Nusantara/,
+    }),
+  ).toBeVisible();
   await expect(page.locator('.demo-banner')).toContainText('Pendaftaran belum dibuka.');
   if (testInfo.project.name === 'desktop') {
     await expect(page.locator('.discovery-photo img')).toBeVisible();
