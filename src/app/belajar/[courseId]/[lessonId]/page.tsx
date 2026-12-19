@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { preconnect } from 'react-dom';
 import { CheckCircle2, PlayCircle, FileText } from 'lucide-react';
 import { requirePageActor } from '@/lib/server/auth';
-import { lessonAccess } from '@/lib/server/lesson';
+import { lessonAccess, lessonPayload } from '@/lib/server/lesson';
 import { modulesFor, progressFor } from '@/lib/server/data';
 import { db, must } from '@/lib/server/supabase';
 import { LessonPlayer } from '@/components/lesson-player';
@@ -16,13 +17,15 @@ export default async function Learn({
   const actor = await requirePageActor(`/belajar/${courseId}/${lessonId}`);
   const access = await lessonAccess(actor, lessonId).catch(() => null);
   if (!access || access.courseId !== courseId) notFound();
-  const lessonModule = must(
-    await db().from('modules').select('version_id').eq('id', access.lesson.module_id).single(),
-  );
-  const version = must(
-    await db().from('course_versions').select('*').eq('id', lessonModule.version_id).single(),
-  );
-  const modules = await modulesFor(version.id);
+  const [payload, versionRes, modules] = await Promise.all([
+    lessonPayload(actor, lessonId, access),
+    db().from('course_versions').select('title').eq('id', access.versionId).single(),
+    modulesFor(access.versionId),
+  ]);
+  const version = must(versionRes);
+  if (payload.url) {
+    preconnect(new URL(payload.url).origin);
+  }
   const all = modules.flatMap((m) => m.lessons);
   const progress = await progressFor(
     actor.id,
@@ -51,6 +54,7 @@ export default async function Learn({
                 <Link
                   key={l.id}
                   href={`/belajar/${courseId}/${l.id}`}
+                  prefetch={false}
                   className={l.id === lessonId ? 'active' : ''}
                   aria-current={l.id === lessonId ? 'page' : undefined}
                 >
@@ -73,7 +77,7 @@ export default async function Learn({
           {access.enrollment ? 'RUANG BELAJAR' : 'PRATINJAU PENGAJAR'}
         </div>
         <h1>{access.lesson.title}</h1>
-        <LessonPlayer key={lessonId} lessonId={lessonId} />
+        <LessonPlayer key={lessonId} lessonId={lessonId} initialData={payload} />
         <div className="next-lesson">
           {next ? (
             <Link className="button button-outline" href={`/belajar/${courseId}/${next.id}`}>

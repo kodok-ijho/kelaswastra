@@ -5,7 +5,8 @@ import { Download, CheckCircle2, Loader2 } from 'lucide-react';
 import { api } from '@/lib/utils';
 import type { Lesson } from '@/lib/types';
 import { Button } from './ui/button';
-type Payload = {
+
+export type LessonPayload = {
   lesson: Lesson;
   body: string;
   attachments: { id: string; filename: string; size_bytes: number }[];
@@ -17,55 +18,85 @@ type Payload = {
   watchedSeconds: number;
   preview: boolean;
 };
-export function LessonPlayer({ lessonId }: { lessonId: string }) {
-  const [data, setData] = useState<Payload | null>(null),
+
+const HEARTBEAT_MS = 15000;
+const RENEW_BUFFER_MS = 60000;
+const EXPIRY_GRACE_MS = 30000;
+
+export function LessonPlayer({
+  lessonId,
+  initialData = null,
+}: {
+  lessonId: string;
+  initialData?: LessonPayload | null;
+}) {
+  const [data, setData] = useState<LessonPayload | null>(initialData),
     [error, setError] = useState(''),
     [trackingError, setTrackingError] = useState(''),
-    [completed, setCompleted] = useState(false),
-    [watched, setWatched] = useState(0),
+    [completed, setCompleted] = useState(initialData?.completed ?? false),
+    [watched, setWatched] = useState(initialData?.watchedSeconds ?? 0),
+    [buffering, setBuffering] = useState(false),
     [busy, setBusy] = useState(false),
     [reloading, setReloading] = useState(false),
     [downloadingId, setDownloadingId] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null),
-    session = useRef<string | null>(null),
+    session = useRef<string | null>(initialData?.sessionId ?? null),
     sequence = useRef(0),
-    anchor = useRef(0),
-    observed = useRef(0),
-    restore = useRef(0),
+    anchor = useRef(initialData?.position ?? 0),
+    observed = useRef(initialData?.position ?? 0),
+    restore = useRef(initialData?.position ?? 0),
+    pendingPlay = useRef(false),
+    urlExpired = useRef(false),
+    autoRetried = useRef(false),
+    renewing = useRef(false),
     chain = useRef(Promise.resolve()),
     mounted = useRef(true),
     router = useRouter();
+
   const load = useCallback(
-    async (preserve = false) => {
+    async (preserve = false, autoPlay = false) => {
+      if (renewing.current) return;
+      renewing.current = true;
       try {
         await chain.current;
         const position = preserve && video.current ? video.current.currentTime : null;
-        const playing = !!video.current && !video.current.paused;
-        const result = await api<Payload>(`/api/lessons/${lessonId}`);
+        const wasPlaying = !!video.current && !video.current.paused;
+        pendingPlay.current = autoPlay || wasPlaying;
+        const result = await api<LessonPayload>(`/api/lessons/${lessonId}`);
         if (!mounted.current) return;
         session.current = result.sessionId;
         sequence.current = 0;
         anchor.current = position ?? result.position;
         observed.current = anchor.current;
         restore.current = anchor.current;
+        urlExpired.current = false;
+        autoRetried.current = false;
         setData(result);
         setCompleted(result.completed);
         setWatched(result.watchedSeconds);
         setError('');
         setTrackingError('');
-        if (playing)
-          setTimeout(() => {
-            void video.current?.play().catch(() => {});
-          }, 100);
       } catch (e) {
-        if (mounted.current)
-          setError(e instanceof Error ? e.message : 'Pelajaran belum dapat dimuat.');
+        pendingPlay.current = false;
+        if (mounted.current) {
+          const message = e instanceof Error ? e.message : 'Pelajaran belum dapat dimuat.';
+          if (preserve) setTrackingError(message);
+          else setError(message);
+        }
+      } finally {
+        renewing.current = false;
       }
     },
     [lessonId],
   );
+
   useEffect(() => {
     mounted.current = true;
+    if (initialData) {
+      return () => {
+        mounted.current = false;
+      };
+    }
     const timer = setTimeout(() => {
       void load();
     }, 0);
@@ -73,7 +104,8 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
       clearTimeout(timer);
       mounted.current = false;
     };
-  }, [load]);
+  }, [initialData, load]);
+
   const send = useCallback((seek = false, position?: number) => {
     const el = video.current,
       sid = session.current;
@@ -111,24 +143,31 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
       }
     });
   }, []);
+
   useEffect(
     () => () => {
       send();
     },
     [send],
   );
+
   useEffect(() => {
     if (!data?.url) return;
     const heartbeat = setInterval(() => {
       const el = video.current;
       if (el && !el.paused && !el.seeking) send();
-    }, 8000);
+    }, HEARTBEAT_MS);
     const renew = setTimeout(
       () => {
-        send();
-        void load(true);
+        const el = video.current;
+        if (el && !el.paused && document.visibilityState === 'visible') {
+          send();
+          void load(true, true);
+        } else {
+          urlExpired.current = true;
+        }
       },
-      Math.max(1000, data.urlExpiresAt - Date.now() - 60000),
+      Math.max(1000, data.urlExpiresAt - Date.now() - RENEW_BUFFER_MS),
     );
     const leaving = () => {
       if (document.visibilityState === 'hidden') send();
@@ -140,6 +179,7 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
       document.removeEventListener('visibilitychange', leaving);
     };
   }, [data, send, load]);
+
   if (error)
     return (
       <div className="empty-state">
@@ -148,12 +188,21 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
         <Button onClick={() => load()}>Coba kembali</Button>
       </div>
     );
+
   if (!data)
     return (
       <div className="video-frame">
-        <Loader2 className="spin" color="white" aria-label="Memuat materi" />
+        <div className="video-loader" role="status" aria-live="polite">
+          <Loader2 size={24} className="spin" aria-hidden="true" />
+          <span>Memuat pelajaran…</span>
+        </div>
       </div>
     );
+
+  const durationSeconds = Number(data.lesson.duration_seconds) || 0;
+  const watchedPercent =
+    durationSeconds > 0 ? Math.min(100, Math.floor((watched / durationSeconds) * 100)) : 0;
+
   return (
     <>
       {data.preview && (
@@ -173,10 +222,32 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
               controlsList="nodownload"
               onLoadedMetadata={() => {
                 const el = video.current;
-                if (el) {
-                  el.currentTime = Math.min(restore.current, el.duration || restore.current);
-                  observed.current = el.currentTime;
+                if (!el) return;
+                el.currentTime = Math.min(restore.current, el.duration || restore.current);
+                observed.current = el.currentTime;
+                if (pendingPlay.current) {
+                  pendingPlay.current = false;
+                  void el.play().catch(() => {});
                 }
+              }}
+              onPlay={() => {
+                const el = video.current;
+                if (
+                  el &&
+                  data.url &&
+                  (urlExpired.current || Date.now() >= data.urlExpiresAt - EXPIRY_GRACE_MS)
+                ) {
+                  el.pause();
+                  urlExpired.current = false;
+                  void load(true, true);
+                }
+              }}
+              onWaiting={() => setBuffering(true)}
+              onStalled={() => setBuffering(true)}
+              onCanPlay={() => setBuffering(false)}
+              onPlaying={() => {
+                setBuffering(false);
+                setTrackingError('');
               }}
               onTimeUpdate={() => {
                 if (video.current && !video.current.seeking)
@@ -189,16 +260,43 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
               }}
               onSeeked={() => send(true)}
               onPause={() => {
+                setBuffering(false);
                 if (!video.current?.seeking) send();
               }}
               onEnded={() => {
+                setBuffering(false);
                 send();
                 void chain.current.then(() => router.refresh());
               }}
               onError={() => {
-                setTrackingError('Pemutaran terhenti. Perbarui akses video untuk melanjutkan.');
+                setBuffering(false);
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                  setTrackingError(
+                    'Koneksi internet terputus. Periksa jaringan lalu lanjutkan pemutaran.',
+                  );
+                  return;
+                }
+                if (
+                  data.url &&
+                  !autoRetried.current &&
+                  (urlExpired.current || Date.now() >= data.urlExpiresAt - EXPIRY_GRACE_MS)
+                ) {
+                  autoRetried.current = true;
+                  urlExpired.current = false;
+                  void load(true, true);
+                  return;
+                }
+                setTrackingError(
+                  'Pemutaran terhenti karena gangguan jaringan. Perbarui akses video untuk melanjutkan.',
+                );
               }}
             />
+            {buffering && (
+              <div className="video-buffering" role="status" aria-live="polite">
+                <Loader2 size={16} className="spin" aria-hidden="true" />
+                <span>Menyangga video…</span>
+              </div>
+            )}
             <p className="sr-only">
               Tonton sedikitnya 90 persen bagian video untuk menyelesaikan pelajaran.
             </p>
@@ -207,24 +305,24 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
             <span>
               {completed ? (
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center', color: '#47643d' }}>
-                  <CheckCircle2 size={16} />
+                  <CheckCircle2 size={16} aria-hidden="true" />
                   Pelajaran selesai
                 </span>
               ) : watched ? (
-                `${Math.min(100, Math.floor((watched / Number(data.lesson.duration_seconds)) * 100))}% bagian video ditonton`
+                `${watchedPercent}% bagian video ditonton`
               ) : (
                 'Tonton sedikitnya 90% untuk menyelesaikan pelajaran.'
               )}
             </span>
-            <label>
-              Kecepatan{' '}
+            <label className="speed-control">
+              <span>Kecepatan</span>
               <select
+                className="speed-select"
                 aria-label="Kecepatan video"
                 defaultValue="1"
                 onChange={(e) => {
                   if (video.current) video.current.playbackRate = Number(e.target.value);
                 }}
-                style={{ padding: '5px 28px 5px 8px', marginLeft: 6 }}
               >
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => (
                   <option key={n} value={n}>
@@ -272,7 +370,7 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
               onClick={async () => {
                 setReloading(true);
                 try {
-                  await load(true);
+                  await load(true, true);
                 } finally {
                   setReloading(false);
                 }
@@ -288,6 +386,7 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
           <h2>Materi pendukung</h2>
           {data.attachments.map((a) => (
             <button
+              type="button"
               key={a.id}
               disabled={downloadingId === a.id}
               onClick={async () => {
@@ -305,7 +404,7 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
               {downloadingId === a.id ? (
                 <Loader2 size={15} className="spin" aria-hidden="true" />
               ) : (
-                <Download size={15} />
+                <Download size={15} aria-hidden="true" />
               )}
               {downloadingId === a.id ? `Menyiapkan ${a.filename}…` : a.filename}
               <span className="muted">({(a.size_bytes / 1024 ** 2).toFixed(1)} MB)</span>

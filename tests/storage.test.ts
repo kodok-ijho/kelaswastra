@@ -33,9 +33,9 @@ it('signs direct PUT uploads without an empty-body checksum that would reject re
   expect(url.searchParams.has('x-amz-checksum-crc32')).toBe(false);
   expect(url.searchParams.has('X-Amz-Signature')).toBe(true);
 });
-it('caps private asset access URLs and uses the private bucket', async () => {
+it('caps private asset access URLs (45m for video streaming, 15m for downloads) and uses the private bucket', async () => {
   const { signedRead } = await import('../src/lib/server/storage');
-  const asset: Asset = {
+  const videoAsset: Asset = {
     id: 'asset',
     course_id: 'course',
     owner_id: 'owner',
@@ -49,10 +49,22 @@ it('caps private asset access URLs and uses the private bucket', async () => {
     status: 'ready',
     upload_id: null,
   };
-  const url = new URL(await signedRead(asset, 5000));
-  expect(url.pathname).toBe('/test-private/courses/course/movie.mp4');
-  expect(url.searchParams.get('X-Amz-Expires')).toBe('900');
-  expect(new URL(await signedRead(asset, 3)).searchParams.get('X-Amz-Expires')).toBe('3');
+  const attachmentAsset: Asset = {
+    ...videoAsset,
+    id: 'pdf-asset',
+    object_key: 'courses/course/handout.pdf',
+    kind: 'attachment',
+    filename: 'handout.pdf',
+    content_type: 'application/pdf',
+    duration_seconds: null,
+  };
+  const videoUrl = new URL(await signedRead(videoAsset, 5000));
+  expect(videoUrl.pathname).toBe('/test-private/courses/course/movie.mp4');
+  expect(videoUrl.searchParams.get('X-Amz-Expires')).toBe('2700');
+  expect(new URL(await signedRead(videoAsset, 3)).searchParams.get('X-Amz-Expires')).toBe('3');
+  const downloadUrl = new URL(await signedRead(attachmentAsset, 5000, true));
+  expect(downloadUrl.pathname).toBe('/test-private/courses/course/handout.pdf');
+  expect(downloadUrl.searchParams.get('X-Amz-Expires')).toBe('900');
 });
 it('normalizes display filenames without duplicating jpeg/jpg extensions', async () => {
   const { normalizeAssetFilename } = await import('../src/lib/server/storage');

@@ -33,7 +33,11 @@ const bucket = (kind: 'public' | 'private') =>
 export function publicUrl(key: string) {
   return `${env('R2_PUBLIC_URL').replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`;
 }
-export async function signedRead(asset: Asset, ttl = 900, download = false) {
+export const VIDEO_SIGNED_TTL = 2700;
+export const PRIVATE_SIGNED_TTL = 900;
+
+export async function signedRead(asset: Asset, ttl = PRIVATE_SIGNED_TTL, download = false) {
+  const maxTtl = asset.kind === 'video' && !download ? VIDEO_SIGNED_TTL : PRIVATE_SIGNED_TTL;
   return getSignedUrl(
     client(),
     new GetObjectCommand({
@@ -45,7 +49,7 @@ export async function signedRead(asset: Asset, ttl = 900, download = false) {
           }
         : {}),
     }),
-    { expiresIn: Math.max(1, Math.min(ttl, 900)) },
+    { expiresIn: Math.max(1, Math.min(ttl, maxTtl)) },
   );
 }
 export async function uploadStart(
