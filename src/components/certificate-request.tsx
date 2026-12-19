@@ -39,7 +39,7 @@ export function CertificateRequest({
           placeholder="Ceritakan perjalanan belajarmu atau tanggapi catatan pengajar."
         />
       </label>
-      <Button disabled={!eligible || busy} type="submit">
+      <Button disabled={!eligible} loading={busy} type="submit">
         {busy ? 'Mengajukan…' : 'Ajukan sertifikat'}
       </Button>
       {!eligible && (
@@ -63,11 +63,12 @@ export function CertificateReview({
   allowApprove?: boolean;
 }) {
   const [note, setNote] = useState(''),
-    [busy, setBusy] = useState(false),
+    [busyAction, setBusyAction] = useState<'approve' | 'reject' | null>(null),
     [error, setError] = useState('');
+  const busy = busyAction !== null;
   const router = useRouter();
   async function review(approve: boolean) {
-    setBusy(true);
+    setBusyAction(approve ? 'approve' : 'reject');
     setError('');
     try {
       await api('/api/certificates/review', { requestId, approve, note });
@@ -75,7 +76,7 @@ export function CertificateReview({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Peninjauan gagal.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   return (
@@ -90,15 +91,20 @@ export function CertificateReview({
         />
       </label>
       <div className="action-row">
-        <Button disabled={busy || !allowApprove} onClick={() => review(true)}>
-          Setujui sertifikat
+        <Button
+          disabled={busy || !allowApprove}
+          loading={busyAction === 'approve'}
+          onClick={() => review(true)}
+        >
+          {busyAction === 'approve' ? 'Menyetujui…' : 'Setujui sertifikat'}
         </Button>
         <Button
           variant="outline"
           disabled={busy || note.trim().length < 3}
+          loading={busyAction === 'reject'}
           onClick={() => review(false)}
         >
-          Kembalikan dengan catatan
+          {busyAction === 'reject' ? 'Mengembalikan…' : 'Kembalikan dengan catatan'}
         </Button>
       </div>
       {error && (

@@ -86,7 +86,7 @@ export function CheckoutStatus({ initial, qrImage }: { initial: Order; qrImage: 
             </div>
           )}
           <div style={{ marginTop: 20 }}>
-            <Button onClick={sync} disabled={busy} variant="outline">
+            <Button onClick={sync} loading={busy} variant="outline">
               {busy ? 'Memeriksa…' : 'Periksa status pembayaran'}
             </Button>
           </div>

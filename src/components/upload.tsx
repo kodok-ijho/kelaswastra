@@ -231,7 +231,7 @@ export function Upload({
         <CoverCropper file={file} crop={crop} disabled={busy} onChange={setCrop} />
       )}
       <div className="action-row">
-        <Button size="sm" onClick={start} disabled={!file || busy} type="button">
+        <Button size="sm" onClick={start} disabled={!file} loading={busy} type="button">
           {busy ? `Mengunggah ${percent}%` : 'Unggah berkas'}
         </Button>
         {busy && (

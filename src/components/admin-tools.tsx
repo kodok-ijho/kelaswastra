@@ -64,7 +64,7 @@ export function NewCourse() {
           <small>/kelas/{slug || 'nama-kelas'}</small>
         </label>
       </div>
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" loading={busy}>
         {busy ? 'Membuat…' : 'Buat draf kelas'}
       </Button>
       {error && (
@@ -127,8 +127,8 @@ export function CategoryForm({ category }: { category?: Category }) {
           />
         </label>
       </div>
-      <Button type="submit" variant="outline" size="sm" disabled={busy}>
-        Simpan kategori
+      <Button type="submit" variant="outline" size="sm" loading={busy}>
+        {busy ? 'Menyimpan…' : 'Simpan kategori'}
       </Button>
       {message && (
         <p className="muted" style={{ fontSize: 12, marginTop: 10 }} role="status">
@@ -171,8 +171,8 @@ export function RevokeAccess({ enrollmentId }: { enrollmentId: string }) {
             style={{ minHeight: 65 }}
           />
         </label>
-        <Button type="submit" size="sm" variant="danger" disabled={busy}>
-          Cabut akses peserta
+        <Button type="submit" size="sm" variant="danger" loading={busy}>
+          {busy ? 'Mencabut…' : 'Cabut akses peserta'}
         </Button>
         {error && (
           <p className="form-error" role="alert">
@@ -192,7 +192,7 @@ export function ReconcilePayments() {
     <div className="action-control">
       <Button
         variant="outline"
-        disabled={busy}
+        loading={busy}
         onClick={async () => {
           setBusy(true);
           setMessage('');

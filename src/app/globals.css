@@ -917,6 +917,9 @@ td small {
   flex-wrap: wrap;
 }
 .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 0;
   padding: 0;
   background: transparent;

@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { api } from '@/lib/utils';
 import { statusLabel } from '@/lib/domain/rules';
@@ -39,10 +39,11 @@ export function StudioEditor({
     [version, setVersion] = useState(initial.version),
     [modules, setModules] = useState(initial.modules),
     [assets, setAssets] = useState(initial.assets),
-    [busy, setBusy] = useState(false),
+    [busyAction, setBusyAction] = useState<string | null>(null),
     [message, setMessage] = useState(''),
     [error, setError] = useState(''),
     [review, setReview] = useState('');
+  const busy = busyAction !== null;
   const [price, setPrice] = useState(initial.course.price),
     [days, setDays] = useState(initial.course.access_days?.toString() || ''),
     [assigned, setAssigned] = useState(initial.assignments),
@@ -132,7 +133,7 @@ export function StudioEditor({
     );
   }
   async function perform(action: string, extra: Record<string, unknown> = {}, saveFirst = false) {
-    setBusy(true);
+    setBusyAction(action);
     setError('');
     setMessage('');
     try {
@@ -167,7 +168,7 @@ export function StudioEditor({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Perubahan belum tersimpan.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   return (
@@ -564,19 +565,20 @@ export function StudioEditor({
           </div>
           {editable && (
             <div className="sticky-actions">
-              <Button type="submit" disabled={busy}>
-                Simpan draf
+              <Button type="submit" disabled={busy} loading={busyAction === 'save'}>
+                {busyAction === 'save' ? 'Menyimpan…' : 'Simpan draf'}
               </Button>
               <Button
                 variant="outline"
                 type="button"
                 disabled={busy}
+                loading={busyAction === 'submit'}
                 onClick={() => perform('submit', {}, true)}
               >
-                Simpan & ajukan
+                {busyAction === 'submit' ? 'Mengajukan…' : 'Simpan & ajukan'}
               </Button>
               <span style={{ fontSize: 12, alignSelf: 'center' }} role="status">
-                {busy ? 'Menyimpan…' : message}
+                {busy ? 'Sedang memproses…' : message}
               </span>
             </div>
           )}
@@ -627,6 +629,9 @@ export function StudioEditor({
                           disabled={assetBusyId === a.id || !assetName.trim()}
                           onClick={() => void submitRenameAsset(a.id)}
                         >
+                          {assetBusyId === a.id && (
+                            <Loader2 size={12} className="spin" aria-hidden="true" />
+                          )}
                           {assetBusyId === a.id ? 'Menyimpan…' : 'Simpan'}
                         </button>
                         <button
@@ -655,6 +660,9 @@ export function StudioEditor({
                               disabled={assetBusyId === a.id}
                               onClick={() => void submitDeleteAsset(a)}
                             >
+                              {assetBusyId === a.id && (
+                                <Loader2 size={12} className="spin" aria-hidden="true" />
+                              )}
                               {assetBusyId === a.id ? 'Menghapus…' : 'Ya, hapus'}
                             </button>
                             <button
@@ -717,8 +725,13 @@ export function StudioEditor({
                   </ul>
                 </div>
               )}
-              <Button disabled={busy} className="full-width" onClick={() => perform('publish')}>
-                Terbitkan kelas
+              <Button
+                disabled={busy}
+                loading={busyAction === 'publish'}
+                className="full-width"
+                onClick={() => perform('publish')}
+              >
+                {busyAction === 'publish' ? 'Menerbitkan…' : 'Terbitkan kelas'}
               </Button>
               <label className="field" style={{ marginTop: 20 }}>
                 Catatan perbaikan
@@ -731,9 +744,10 @@ export function StudioEditor({
               <Button
                 variant="outline"
                 disabled={busy || review.trim().length < 3}
+                loading={busyAction === 'return'}
                 onClick={() => perform('return', { note: review })}
               >
-                Kembalikan draf
+                {busyAction === 'return' ? 'Mengembalikan…' : 'Kembalikan draf'}
               </Button>
             </div>
           )}
@@ -741,8 +755,13 @@ export function StudioEditor({
             <div className="panel">
               <h3>Revisi berikutnya</h3>
               <p>Siapkan versi baru tanpa mengubah materi peserta yang sudah terdaftar.</p>
-              <Button style={{ marginTop: 15 }} disabled={busy} onClick={() => perform('revision')}>
-                Buat revisi
+              <Button
+                style={{ marginTop: 15 }}
+                disabled={busy}
+                loading={busyAction === 'revision'}
+                onClick={() => perform('revision')}
+              >
+                {busyAction === 'revision' ? 'Membuat revisi…' : 'Buat revisi'}
               </Button>
             </div>
           )}
@@ -814,8 +833,13 @@ export function StudioEditor({
                 />
                 Arsipkan kelas
               </label>
-              <Button variant="outline" type="submit" disabled={busy}>
-                Simpan pengaturan
+              <Button
+                variant="outline"
+                type="submit"
+                disabled={busy}
+                loading={busyAction === 'settings'}
+              >
+                {busyAction === 'settings' ? 'Menyimpan…' : 'Simpan pengaturan'}
               </Button>
             </form>
           )}

@@ -23,7 +23,9 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
     [trackingError, setTrackingError] = useState(''),
     [completed, setCompleted] = useState(false),
     [watched, setWatched] = useState(0),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [reloading, setReloading] = useState(false),
+    [downloadingId, setDownloadingId] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null),
     session = useRef<string | null>(null),
     sequence = useRef(0),
@@ -239,7 +241,8 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
           <div className="reading-content">{data.body}</div>
           <div style={{ marginTop: 20 }}>
             <Button
-              disabled={completed || busy || data.preview}
+              disabled={completed || data.preview}
+              loading={busy}
               onClick={async () => {
                 setBusy(true);
                 try {
@@ -262,8 +265,20 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
         <div className="notice" role="status">
           {trackingError}
           <div style={{ marginTop: 10 }}>
-            <Button variant="outline" size="sm" onClick={() => load(true)}>
-              Perbarui akses dan lanjutkan
+            <Button
+              variant="outline"
+              size="sm"
+              loading={reloading}
+              onClick={async () => {
+                setReloading(true);
+                try {
+                  await load(true);
+                } finally {
+                  setReloading(false);
+                }
+              }}
+            >
+              {reloading ? 'Memperbarui…' : 'Perbarui akses dan lanjutkan'}
             </Button>
           </div>
         </div>
@@ -274,17 +289,25 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
           {data.attachments.map((a) => (
             <button
               key={a.id}
+              disabled={downloadingId === a.id}
               onClick={async () => {
+                setDownloadingId(a.id);
                 try {
                   const r = await api<{ url: string }>(`/api/assets/${a.id}`);
                   window.location.assign(r.url);
                 } catch (e) {
                   setTrackingError(e instanceof Error ? e.message : 'Unduhan gagal.');
+                } finally {
+                  setDownloadingId(null);
                 }
               }}
             >
-              <Download size={15} />
-              {a.filename}
+              {downloadingId === a.id ? (
+                <Loader2 size={15} className="spin" aria-hidden="true" />
+              ) : (
+                <Download size={15} />
+              )}
+              {downloadingId === a.id ? `Menyiapkan ${a.filename}…` : a.filename}
               <span className="muted">({(a.size_bytes / 1024 ** 2).toFixed(1)} MB)</span>
             </button>
           ))}
