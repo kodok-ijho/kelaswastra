@@ -48,6 +48,24 @@ export function StudioEditor({
     [assigned, setAssigned] = useState(initial.assignments),
     [archived, setArchived] = useState(initial.course.status === 'archived');
   const editable = version.status === 'draft';
+  const descLen = version.description.trim().length;
+  const outcomeCount = version.outcomes.map((x) => x.trim()).filter(Boolean).length;
+  const missingForPublish = [
+    descLen < 20 && 'Tentang kelas (min. 20 karakter)',
+    !version.category_id && 'Kategori',
+    !version.cover_url && 'Sampul kelas',
+    outcomeCount === 0 && 'Tujuan belajar (min. 1 baris)',
+    !assigned.length && 'Pengajar yang ditugaskan (simpan pengaturan)',
+    (!modules.length || modules.some((m) => !m.lessons.length)) &&
+      'Setiap modul memiliki minimal 1 pelajaran',
+    modules.some((m) =>
+      m.lessons.some(
+        (l) =>
+          (l.kind === 'video' && !l.video_asset_id) ||
+          (l.kind === 'reading' && (l.body || '').trim().length < 10),
+      ),
+    ) && 'Semua pelajaran terisi video/bacaan (min. 10 karakter)',
+  ].filter(Boolean) as string[];
   function changeModule(i: number, update: Partial<DraftModule>) {
     setModules((current) => current.map((m, j) => (j === i ? { ...m, ...update } : m)));
   }
@@ -118,26 +136,29 @@ export function StudioEditor({
             )}
             <fieldset disabled={!editable || busy} style={{ border: 0, padding: 0, margin: 0 }}>
               <label className="field">
-                Judul kelas
+                Judul kelas *
                 <input
                   required
                   minLength={3}
                   maxLength={180}
+                  placeholder="Contoh: Perjalanan Fashion Nusantara"
                   value={version.title}
                   onChange={(e) => setVersion({ ...version, title: e.target.value })}
                 />
+                <small>Wajib diisi (3–180 karakter).</small>
               </label>
               <label className="field">
-                Pengantar singkat
+                Pengantar singkat (opsional)
                 <input
                   maxLength={300}
+                  placeholder="Ringkasan 1 kalimat untuk kartu katalog kelas"
                   value={version.subtitle}
                   onChange={(e) => setVersion({ ...version, subtitle: e.target.value })}
                 />
               </label>
               <div className="form-grid">
                 <label className="field">
-                  Kategori
+                  Kategori *
                   <select
                     value={version.category_id || ''}
                     onChange={(e) =>
@@ -151,6 +172,7 @@ export function StudioEditor({
                       </option>
                     ))}
                   </select>
+                  <small>Wajib dipilih sebelum kelas diterbitkan.</small>
                 </label>
                 <label className="field">
                   Tingkat
@@ -165,30 +187,39 @@ export function StudioEditor({
                 </label>
               </div>
               <label className="field">
-                Tentang kelas
+                Tentang kelas *
                 <textarea
+                  placeholder="Jelaskan gambaran materi, topik yang dibahas, dan manfaat mengikuti kelas ini (minimal 20 karakter)..."
                   value={version.description}
                   maxLength={10000}
                   onChange={(e) => setVersion({ ...version, description: e.target.value })}
                 />
+                <small>Wajib untuk terbit · minimal 20 karakter ({descLen}/20).</small>
               </label>
               <label className="field">
-                Tujuan belajar (satu per baris)
+                Tujuan belajar (satu per baris) *
                 <textarea
+                  placeholder={
+                    'Contoh:\nMengenali sejarah busana dan wastra Nusantara\nMemahami jenis kain dan teknik pembuatannya'
+                  }
                   value={version.outcomes.join('\n')}
                   onChange={(e) => setVersion({ ...version, outcomes: e.target.value.split('\n') })}
                 />
+                <small>
+                  Wajib untuk terbit · isi minimal 1 baris ({outcomeCount} baris terisi).
+                </small>
               </label>
               <label className="field">
-                Persiapan dan prasyarat
+                Persiapan dan prasyarat (opsional)
                 <textarea
+                  placeholder="Contoh: Tidak butuh pengalaman sebelumnya. Cukup siapkan catatan belajar."
                   maxLength={3000}
                   value={version.requirements}
                   onChange={(e) => setVersion({ ...version, requirements: e.target.value })}
                 />
               </label>
               <label className="field">
-                Sampul kelas
+                Sampul kelas *
                 <select
                   value={version.cover_url || ''}
                   onChange={(e) => setVersion({ ...version, cover_url: e.target.value || null })}
@@ -202,6 +233,10 @@ export function StudioEditor({
                       </option>
                     ))}
                 </select>
+                <small>
+                  Wajib untuk terbit · unggah gambar (JPG/PNG/WebP) di kotak Berkas kelas sebelah
+                  kanan lalu pilih di sini.
+                </small>
               </label>
               {version.cover_url && (
                 <Image
@@ -269,14 +304,16 @@ export function StudioEditor({
                   )}
                 </div>
                 <label className="field">
-                  Nama modul
+                  Nama modul *
                   <input
                     required
                     disabled={!editable || busy}
+                    placeholder="Contoh: Pengenalan Bahan & Sejarah"
                     value={m.title}
                     maxLength={180}
                     onChange={(e) => changeModule(mi, { title: e.target.value })}
                   />
+                  <small>Setiap modul wajib memiliki minimal 1 pelajaran.</small>
                 </label>
                 {m.lessons.map((l, li) => (
                   <div className="lesson-editor" key={li}>
@@ -330,9 +367,10 @@ export function StudioEditor({
                       style={{ border: 0, padding: 0, margin: 0 }}
                     >
                       <label className="field">
-                        Judul pelajaran
+                        Judul pelajaran *
                         <input
                           required
+                          placeholder="Contoh: Pengantar Wastra Nusantara"
                           maxLength={180}
                           value={l.title}
                           onChange={(e) => changeLesson(mi, li, { title: e.target.value })}
@@ -355,7 +393,7 @@ export function StudioEditor({
                       </label>
                       {l.kind === 'video' && (
                         <label className="field">
-                          Berkas video
+                          Berkas video *
                           <select
                             value={l.video_asset_id || ''}
                             onChange={(e) =>
@@ -371,16 +409,29 @@ export function StudioEditor({
                                 </option>
                               ))}
                           </select>
+                          <small>
+                            Wajib untuk terbit · unggah video MP4 di kotak Berkas kelas sebelah
+                            kanan lalu pilih di sini.
+                          </small>
                         </label>
                       )}
                       <label className="field">
-                        {l.kind === 'reading' ? 'Isi bacaan' : 'Catatan pelajaran (opsional)'}
+                        {l.kind === 'reading' ? 'Isi bacaan *' : 'Catatan pelajaran (opsional)'}
                         <textarea
+                          placeholder={
+                            l.kind === 'reading'
+                              ? 'Tulis isi materi bacaan (minimal 10 karakter)...'
+                              : 'Tambahkan ringkasan atau catatan pendukung untuk peserta (opsional)'
+                          }
                           maxLength={100000}
                           value={l.body || ''}
                           onChange={(e) => changeLesson(mi, li, { body: e.target.value })}
                         />
-                        <small>Teks biasa. Baris baru dipertahankan.</small>
+                        <small>
+                          {l.kind === 'reading'
+                            ? 'Wajib minimal 10 karakter. Teks biasa; baris baru dipertahankan.'
+                            : 'Teks biasa. Baris baru dipertahankan.'}
+                        </small>
                       </label>
                       {assets.some((a) => a.kind === 'attachment') && (
                         <div style={{ marginBottom: 15 }}>
@@ -501,6 +552,16 @@ export function StudioEditor({
           {version.status === 'submitted' && isAdmin && (
             <div className="panel">
               <h3>Peninjauan admin</h3>
+              {missingForPublish.length > 0 && (
+                <div className="notice" style={{ marginBottom: 15 }}>
+                  <strong>Belum siap diterbitkan:</strong>
+                  <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+                    {missingForPublish.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <Button disabled={busy} className="full-width" onClick={() => perform('publish')}>
                 Terbitkan kelas
               </Button>
@@ -567,7 +628,10 @@ export function StudioEditor({
                 />
                 <small>Kosongkan untuk tanpa batas waktu.</small>
               </label>
-              <p style={{ fontSize: 12, marginBottom: 8 }}>Pengajar yang ditugaskan</p>
+              <p style={{ fontSize: 12, marginBottom: 4 }}>Pengajar yang ditugaskan *</p>
+              <p style={{ fontSize: 11, marginBottom: 8 }}>
+                Wajib pilih minimal 1 pengajar, lalu klik Simpan pengaturan.
+              </p>
               {instructors.map((p) => (
                 <label className="checkbox-field" key={p.id}>
                   <input
