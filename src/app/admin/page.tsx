@@ -25,6 +25,7 @@ export default async function Admin({
     courseCount,
     userCount,
     orderCount,
+    usedCatsResult,
   ] = await Promise.all([
     categories(),
     db()
@@ -38,11 +39,17 @@ export default async function Admin({
     db().from('courses').select('id', { count: 'exact', head: true }),
     db().from('profiles').select('id', { count: 'exact', head: true }),
     db().from('orders').select('id', { count: 'exact', head: true }),
+    db().from('course_versions').select('category_id').not('category_id', 'is', null),
   ]);
   const users: Profile[] = must(userResult),
     roles = must(roleResult),
     orders: Order[] = must(orderResult),
-    audits = must(auditResult);
+    audits = must(auditResult),
+    usedCategoryIds = new Set(
+      must(usedCatsResult)
+        .map((row) => row.category_id)
+        .filter((id): id is string => Boolean(id)),
+    );
   return (
     <div className="container workspace">
       <div className="workspace-top">
@@ -186,7 +193,7 @@ export default async function Admin({
       <section id="kategori" className="panel">
         <h2>Kategori pembelajaran</h2>
         {cats.map((c) => (
-          <CategoryForm key={c.id} category={c} />
+          <CategoryForm key={c.id} category={c} inUse={usedCategoryIds.has(c.id)} />
         ))}
         <CategoryForm />
       </section>

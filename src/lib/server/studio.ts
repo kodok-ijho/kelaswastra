@@ -296,6 +296,34 @@ export async function studioAction(actor: Actor, input: unknown) {
     );
     return { ok: true };
   }
+  if (data.action === 'category_delete') {
+    requireAdmin(actor);
+    const value = z.object({ id: uuid }).parse(data);
+    const existing = must(
+      await db().from('categories').select('id,name,slug').eq('id', value.id).maybeSingle(),
+    );
+    if (!existing) throw new HttpError(404, 'Kategori tidak ditemukan.');
+    const refs = must(
+      await db().from('course_versions').select('id').eq('category_id', value.id).limit(1),
+    );
+    if (refs.length)
+      throw new HttpError(
+        409,
+        'Kategori masih dipakai oleh kelas atau versi kelas sebelumnya. Pindahkan kategori kelas terlebih dahulu sebelum menghapus.',
+      );
+    must(await db().from('categories').delete().eq('id', value.id));
+    must(
+      await db()
+        .from('audit_logs')
+        .insert({
+          actor_id: actor.id,
+          action: 'category.deleted',
+          entity_id: value.id,
+          detail: { name: existing.name, slug: existing.slug },
+        }),
+    );
+    return { ok: true };
+  }
   if (data.action === 'instructor') {
     requireAdmin(actor);
     const value = z.object({ userId: uuid, enabled: z.boolean() }).parse(data);

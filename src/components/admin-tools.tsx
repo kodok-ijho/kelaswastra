@@ -75,17 +75,43 @@ export function NewCourse() {
     </form>
   );
 }
-export function CategoryForm({ category }: { category?: Category }) {
+export function CategoryForm({
+  category,
+  inUse = false,
+}: {
+  category?: Category;
+  inUse?: boolean;
+}) {
   const [name, setName] = useState(category?.name || ''),
     [slug, setSlug] = useState(category?.slug || ''),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState('');
+    [deleting, setDeleting] = useState(false),
+    [confirmDelete, setConfirmDelete] = useState(false),
+    [message, setMessage] = useState(''),
+    [error, setError] = useState('');
   const router = useRouter();
+  async function handleDelete() {
+    if (!category) return;
+    setDeleting(true);
+    setMessage('');
+    setError('');
+    try {
+      await api('/api/studio/action', { action: 'category_delete', id: category.id });
+      setConfirmDelete(false);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kategori gagal dihapus.');
+    } finally {
+      setDeleting(false);
+    }
+  }
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
+        setMessage('');
+        setError('');
         try {
           await api('/api/studio/action', { action: 'category', id: category?.id, name, slug });
           setMessage('Kategori tersimpan.');
@@ -95,7 +121,7 @@ export function CategoryForm({ category }: { category?: Category }) {
           }
           router.refresh();
         } catch (e) {
-          setMessage(e instanceof Error ? e.message : 'Kategori gagal disimpan.');
+          setError(e instanceof Error ? e.message : 'Kategori gagal disimpan.');
         } finally {
           setBusy(false);
         }
@@ -127,12 +153,62 @@ export function CategoryForm({ category }: { category?: Category }) {
           />
         </label>
       </div>
-      <Button type="submit" variant="outline" size="sm" loading={busy}>
-        {busy ? 'Menyimpan…' : 'Simpan kategori'}
-      </Button>
+      <div className="action-row">
+        <Button type="submit" variant="outline" size="sm" disabled={deleting} loading={busy}>
+          {busy ? 'Menyimpan…' : 'Simpan kategori'}
+        </Button>
+        {category && !inUse && !confirmDelete && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy || deleting}
+            onClick={() => {
+              setConfirmDelete(true);
+              setError('');
+              setMessage('');
+            }}
+          >
+            Hapus kategori
+          </Button>
+        )}
+        {category && !inUse && confirmDelete && (
+          <>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={busy}
+              loading={deleting}
+              onClick={handleDelete}
+            >
+              {deleting ? 'Menghapus…' : 'Ya, hapus'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+            >
+              Batal
+            </Button>
+          </>
+        )}
+        {category && inUse && (
+          <span className="muted" style={{ fontSize: 12 }}>
+            Sedang dipakai kelas (tidak dapat dihapus)
+          </span>
+        )}
+      </div>
       {message && (
-        <p className="muted" style={{ fontSize: 12, marginTop: 10 }} role="status">
+        <p className="form-success" role="status">
           {message}
+        </p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
         </p>
       )}
     </form>
