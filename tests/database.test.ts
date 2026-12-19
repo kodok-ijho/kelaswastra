@@ -431,29 +431,59 @@ describe('database authorization and atomic workflows', () => {
       await reset();
     }
   });
-  it('new revisions do not replace the materials purchased by existing learners', async () => {
+  it('publishing a revision upgrades active learners without certificates and preserves matching progress', async () => {
     const f = await fixture();
-    await enroll(f);
+    await enroll(f, learner);
+    await enroll(f, outsider);
+
+    // Learner watches video + reading, stays active without certificate
+    await completeVideo(f.video, learner);
+    await sql('select kw_complete_reading($1,$2)', [learner, f.reading]);
+
+    // Outsider completes course and submits pending certificate request (must stay pinned)
+    await completeVideo(f.video, outsider);
+    await sql('select kw_complete_reading($1,$2)', [outsider, f.reading]);
+    await sql("select kw_request_certificate($1,$2,'Selesai')", [outsider, f.cid]);
+
     const newVid = (
       await sql<{ id: string }>('select kw_clone_revision($1,$2) id', [teacher, f.cid])
     )[0].id;
     await sql("select kw_version_action($1,$2,'submit','')", [teacher, newVid]);
     await sql('select kw_publish($1,$2)', [admin, newVid]);
+
+    const upgraded = (
+      await sql<{ version_id: string }>(
+        'select version_id from enrollments where user_id=$1 and course_id=$2',
+        [learner, f.cid],
+      )
+    )[0].version_id;
+    const pinned = (
+      await sql<{ version_id: string }>(
+        'select version_id from enrollments where user_id=$1 and course_id=$2',
+        [outsider, f.cid],
+      )
+    )[0].version_id;
+    expect(upgraded).toBe(newVid);
+    expect(pinned).toBe(f.vid);
+
+    const newLessons = await sql<{ id: string; kind: string }>(
+      'select l.id,l.kind from lessons l join modules m on m.id=l.module_id where m.version_id=$1 order by l.position',
+      [newVid],
+    );
+    const copiedProgress = await sql<{ lesson_id: string; completed_at: string | null }>(
+      'select lesson_id,completed_at from lesson_progress where user_id=$1 and lesson_id = any($2::uuid[])',
+      [learner, newLessons.map((l) => l.id)],
+    );
+    expect(copiedProgress).toHaveLength(2);
+    expect(copiedProgress.every((p) => p.completed_at !== null)).toBe(true);
+
     await asUser(learner);
     try {
-      expect(await sql('select * from lesson_contents where lesson_id=$1', [f.video])).toHaveLength(
-        1,
-      );
+      expect(
+        await sql('select * from lesson_contents where lesson_id=$1', [newLessons[0].id]),
+      ).toHaveLength(1);
     } finally {
       await reset();
     }
-    expect(
-      (
-        await sql<{ version_id: string }>(
-          'select version_id from enrollments where user_id=$1 and course_id=$2',
-          [learner, f.cid],
-        )
-      )[0].version_id,
-    ).toBe(f.vid);
   });
 });

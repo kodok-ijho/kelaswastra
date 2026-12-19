@@ -312,8 +312,9 @@ export function StudioEditor({
           <div className="panel">
             <h2>Kurikulum</h2>
             <p>
-              Urutkan modul dan pelajaran dengan tombol naik/turun. Materi terbit tetap tersedia
-              pada versi peserta sebelumnya.
+              Urutkan modul dan pelajaran dengan tombol naik/turun. Saat versi baru diterbitkan,
+              peserta aktif yang belum mengajukan atau menerima sertifikat otomatis melihat materi
+              terbaru dan progres video yang sama tetap tersimpan.
             </p>
             {modules.map((m, mi) => (
               <section className="module-editor" key={mi}>
