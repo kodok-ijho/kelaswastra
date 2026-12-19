@@ -32,6 +32,7 @@ export function Upload({
 }) {
   const [kind, setKind] = useState<'video' | 'attachment' | 'cover'>('video'),
     [file, setFile] = useState<File | null>(null),
+    [displayName, setDisplayName] = useState(''),
     [crop, setCrop] = useState<CoverCrop>(DEFAULT_COVER_CROP),
     [busy, setBusy] = useState(false),
     [percent, setPercent] = useState(0),
@@ -68,6 +69,16 @@ export function Upload({
     let id: string | null = null;
     try {
       const uploadFile = kind === 'cover' ? await cropCoverToFile(file, crop) : file;
+      const ext =
+        kind === 'video'
+          ? 'mp4'
+          : kind === 'attachment'
+            ? 'pdf'
+            : uploadFile.type.split('/')[1] === 'jpeg'
+              ? 'jpg'
+              : uploadFile.type.split('/')[1];
+      const rawName = displayName.trim().replace(/[\\/]+/g, '-') || uploadFile.name;
+      const finalName = rawName.toLowerCase().endsWith(`.${ext}`) ? rawName : `${rawName}.${ext}`;
       const duration = kind === 'video' ? await videoDuration(uploadFile) : undefined;
       const created = await api<{
         id: string;
@@ -77,7 +88,7 @@ export function Upload({
       }>('/api/uploads/start', {
         courseId,
         kind,
-        filename: uploadFile.name,
+        filename: finalName,
         contentType: uploadFile.type,
         size: uploadFile.size,
       });
@@ -124,7 +135,7 @@ export function Upload({
         object_key: '',
         bucket_kind: kind === 'cover' ? 'public' : 'private',
         kind,
-        filename: uploadFile.name,
+        filename: result.filename,
         content_type: uploadFile.type,
         size_bytes: uploadFile.size,
         duration_seconds: duration || null,
@@ -133,6 +144,7 @@ export function Upload({
         url: result.url,
       });
       setFile(null);
+      setDisplayName('');
       setCrop(DEFAULT_COVER_CROP);
       if (fileInput.current) fileInput.current.value = '';
     } catch (e) {
@@ -153,6 +165,7 @@ export function Upload({
           onChange={(e) => {
             setKind(e.target.value as typeof kind);
             setFile(null);
+            setDisplayName('');
             setCrop(DEFAULT_COVER_CROP);
             if (fileInput.current) fileInput.current.value = '';
           }}
@@ -177,7 +190,15 @@ export function Upload({
               : 'image/jpeg,image/png,image/webp'
         }
         onChange={(e) => {
-          setFile(e.target.files?.[0] || null);
+          const picked = e.target.files?.[0] || null;
+          setFile(picked);
+          setDisplayName(
+            picked
+              ? kind === 'cover'
+                ? `${picked.name.replace(/\.[^.]+$/, '') || 'sampul'}.jpg`
+                : picked.name
+              : '',
+          );
           setCrop(DEFAULT_COVER_CROP);
         }}
       />
@@ -192,6 +213,20 @@ export function Upload({
             : 'Belum ada berkas dipilih'}
         </span>
       </label>
+      {file && (
+        <label className="field" style={{ marginBottom: 0 }}>
+          Nama berkas
+          <input
+            type="text"
+            maxLength={200}
+            disabled={busy}
+            value={displayName}
+            placeholder="Contoh: Episode 1 - Pengantar"
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+          <small>Nama tampilan di daftar berkas dan editor kelas.</small>
+        </label>
+      )}
       {kind === 'cover' && file && (
         <CoverCropper file={file} crop={crop} disabled={busy} onChange={setCrop} />
       )}

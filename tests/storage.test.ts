@@ -54,3 +54,10 @@ it('caps private asset access URLs and uses the private bucket', async () => {
   expect(url.searchParams.get('X-Amz-Expires')).toBe('900');
   expect(new URL(await signedRead(asset, 3)).searchParams.get('X-Amz-Expires')).toBe('3');
 });
+it('normalizes display filenames without duplicating jpeg/jpg extensions', async () => {
+  const { normalizeAssetFilename } = await import('../src/lib/server/storage');
+  expect(normalizeAssetFilename('Episode 1 / Pengantar', 'mp4')).toBe('Episode 1 - Pengantar.mp4');
+  expect(normalizeAssetFilename('Sampul Utama.jpg', 'jpeg')).toBe('Sampul Utama.jpg');
+  expect(normalizeAssetFilename('Sampul Baru', 'jpeg')).toBe('Sampul Baru.jpg');
+  expect(() => normalizeAssetFilename('   ', 'mp4')).toThrow();
+});

@@ -12,6 +12,8 @@ import {
   uploadPart,
   uploadComplete,
   uploadAbort,
+  renameAsset,
+  deleteAsset,
 } from '@/lib/server/storage';
 import { studioAction, studioCourse } from '@/lib/server/studio';
 import { certificateByCode } from '@/lib/server/data';
@@ -241,6 +243,14 @@ export const POST = route(async (request) => {
     const { id } = z.object({ id: uuid }).parse(input);
     await uploadAbort(actor, id);
     return json({ ok: true });
+  }
+  if (parts[0] === 'uploads' && parts[1] === 'rename') {
+    const p = z.object({ id: uuid, filename: z.string().trim().min(1).max(200) }).parse(input);
+    return json(await renameAsset(actor, p.id, p.filename));
+  }
+  if (parts[0] === 'uploads' && parts[1] === 'delete') {
+    const { id } = z.object({ id: uuid }).parse(input);
+    return json(await deleteAsset(actor, id));
   }
   if (parts[0] === 'admin' && parts[1] === 'reconcile') {
     requireAdmin(actor);

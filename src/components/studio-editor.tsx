@@ -47,6 +47,59 @@ export function StudioEditor({
     [days, setDays] = useState(initial.course.access_days?.toString() || ''),
     [assigned, setAssigned] = useState(initial.assignments),
     [archived, setArchived] = useState(initial.course.status === 'archived');
+  const [editingAssetId, setEditingAssetId] = useState<string | null>(null),
+    [assetName, setAssetName] = useState(''),
+    [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null),
+    [assetBusyId, setAssetBusyId] = useState<string | null>(null),
+    [assetError, setAssetError] = useState(''),
+    [assetMessage, setAssetMessage] = useState('');
+  async function submitRenameAsset(id: string) {
+    setAssetBusyId(id);
+    setAssetError('');
+    setAssetMessage('');
+    try {
+      const updated = await api<{ id: string; filename: string }>('/api/uploads/rename', {
+        id,
+        filename: assetName,
+      });
+      setAssets((current) =>
+        current.map((item) => (item.id === id ? { ...item, filename: updated.filename } : item)),
+      );
+      setEditingAssetId(null);
+      setAssetMessage('Nama berkas diperbarui.');
+    } catch (e) {
+      setAssetError(e instanceof Error ? e.message : 'Nama berkas gagal diperbarui.');
+    } finally {
+      setAssetBusyId(null);
+    }
+  }
+  async function submitDeleteAsset(asset: UploadedAsset) {
+    setAssetBusyId(asset.id);
+    setAssetError('');
+    setAssetMessage('');
+    try {
+      await api('/api/uploads/delete', { id: asset.id });
+      setAssets((current) => current.filter((item) => item.id !== asset.id));
+      if (asset.kind === 'cover' && asset.url && version.cover_url === asset.url)
+        setVersion((current) => ({ ...current, cover_url: null }));
+      setModules((current) =>
+        current.map((m) => ({
+          ...m,
+          lessons: m.lessons.map((l) => ({
+            ...l,
+            video_asset_id: l.video_asset_id === asset.id ? null : l.video_asset_id,
+            attachments: l.attachments.filter((aid) => aid !== asset.id),
+          })),
+        })),
+      );
+      setConfirmDeleteId(null);
+      setAssetMessage('Berkas dihapus dari kelas dan Cloudflare R2.');
+    } catch (e) {
+      setAssetError(e instanceof Error ? e.message : 'Berkas gagal dihapus.');
+    } finally {
+      setAssetBusyId(null);
+    }
+  }
   const editable = version.status === 'draft';
   const descLen = version.description.trim().length;
   const outcomeCount = version.outcomes.map((x) => x.trim()).filter(Boolean).length;
@@ -544,13 +597,109 @@ export function StudioEditor({
                   setVersion((current) => ({ ...current, cover_url: asset.url }));
               }}
             />
+            {assetError && (
+              <p className="form-error" role="alert" style={{ marginTop: 10 }}>
+                {assetError}
+              </p>
+            )}
+            {assetMessage && (
+              <p className="form-success" role="status" style={{ marginTop: 10 }}>
+                {assetMessage}
+              </p>
+            )}
             <ul className="asset-list">
               {assets.map((a) => (
                 <li key={a.id}>
-                  {a.filename}
-                  <small>
-                    {a.kind} · {(a.size_bytes / 1024 ** 2).toFixed(1)} MB
-                  </small>
+                  {editingAssetId === a.id ? (
+                    <div className="asset-rename">
+                      <input
+                        type="text"
+                        aria-label="Nama berkas baru"
+                        maxLength={200}
+                        disabled={assetBusyId === a.id}
+                        value={assetName}
+                        onChange={(e) => setAssetName(e.target.value)}
+                      />
+                      <div className="asset-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={assetBusyId === a.id || !assetName.trim()}
+                          onClick={() => void submitRenameAsset(a.id)}
+                        >
+                          {assetBusyId === a.id ? 'Menyimpan…' : 'Simpan'}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={assetBusyId === a.id}
+                          onClick={() => setEditingAssetId(null)}
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <span>{a.filename}</span>
+                      <small>
+                        {a.kind} · {(a.size_bytes / 1024 ** 2).toFixed(1)} MB
+                      </small>
+                      <div className="asset-actions">
+                        {confirmDeleteId === a.id ? (
+                          <>
+                            <span style={{ color: '#a03929' }}>Hapus dari R2?</span>
+                            <button
+                              type="button"
+                              className="text-button danger"
+                              disabled={assetBusyId === a.id}
+                              onClick={() => void submitDeleteAsset(a)}
+                            >
+                              {assetBusyId === a.id ? 'Menghapus…' : 'Ya, hapus'}
+                            </button>
+                            <button
+                              type="button"
+                              className="text-button"
+                              disabled={assetBusyId === a.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Batal
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="text-button"
+                              disabled={assetBusyId !== null}
+                              onClick={() => {
+                                setEditingAssetId(a.id);
+                                setAssetName(a.filename);
+                                setConfirmDeleteId(null);
+                                setAssetError('');
+                                setAssetMessage('');
+                              }}
+                            >
+                              Ubah nama
+                            </button>
+                            <button
+                              type="button"
+                              className="text-button danger"
+                              disabled={assetBusyId !== null}
+                              onClick={() => {
+                                setConfirmDeleteId(a.id);
+                                setEditingAssetId(null);
+                                setAssetError('');
+                                setAssetMessage('');
+                              }}
+                            >
+                              Hapus
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

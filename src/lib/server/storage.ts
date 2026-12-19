@@ -12,7 +12,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from './config';
-import { db, must } from './supabase';
+import { db, maybe, must } from './supabase';
 import { HttpError } from './auth';
 import type { Actor, Asset } from '../types';
 import { requireEditor } from './auth';
@@ -197,4 +197,80 @@ export async function uploadAbort(actor: Actor, id: string) {
     new DeleteObjectCommand({ Bucket: bucket(a.bucket_kind), Key: a.object_key }),
   );
   must(await db().from('assets').update({ status: 'aborted' }).eq('id', id));
+}
+export function normalizeAssetFilename(rawName: string, fallbackExt?: string) {
+  const cleaned = rawName
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[\\/]+/g, '-')
+    .trim();
+  if (!cleaned) throw new HttpError(400, 'Nama berkas tidak boleh kosong.');
+  const ext = fallbackExt?.replace(/^\./, '').toLowerCase();
+  const displayExt = ext === 'jpeg' ? 'jpg' : ext;
+  const lower = cleaned.toLowerCase();
+  const hasMatchingExt =
+    !!ext &&
+    (lower.endsWith(`.${ext}`) ||
+      (ext === 'jpeg' && lower.endsWith('.jpg')) ||
+      (ext === 'jpg' && lower.endsWith('.jpeg')));
+  const withExt = displayExt && !hasMatchingExt ? `${cleaned}.${displayExt}` : cleaned;
+  if (withExt.length > 200) throw new HttpError(400, 'Nama berkas maksimal 200 karakter.');
+  return withExt;
+}
+export async function readyAsset(actor: Actor, id: string) {
+  const a: Asset | null = maybe(await db().from('assets').select('*').eq('id', id).maybeSingle());
+  if (!a || a.status !== 'ready') throw new HttpError(404, 'Berkas tidak ditemukan.');
+  await requireEditor(actor, a.course_id);
+  return a;
+}
+export async function renameAsset(actor: Actor, id: string, rawName: string) {
+  const a = await readyAsset(actor, id);
+  const ext = a.object_key.includes('.') ? a.object_key.split('.').pop() : undefined;
+  const filename = normalizeAssetFilename(rawName, ext);
+  must(await db().from('assets').update({ filename }).eq('id', a.id));
+  must(
+    await db()
+      .from('audit_logs')
+      .insert({
+        actor_id: actor.id,
+        action: 'asset.renamed',
+        entity_id: a.id,
+        detail: { previous: a.filename, filename },
+      }),
+  );
+  return { id: a.id, filename };
+}
+export async function deleteAsset(actor: Actor, id: string) {
+  const a = await readyAsset(actor, id);
+  const [videoRef, attachRef, coverRef] = await Promise.all([
+    db().from('lesson_contents').select('lesson_id').eq('video_asset_id', a.id).limit(1),
+    db().from('lesson_attachments').select('lesson_id').eq('asset_id', a.id).limit(1),
+    a.kind === 'cover'
+      ? db()
+          .from('course_versions')
+          .select('id')
+          .eq('course_id', a.course_id)
+          .eq('cover_url', publicUrl(a.object_key))
+          .limit(1)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (must(videoRef).length || must(attachRef).length || must(coverRef).length)
+    throw new HttpError(
+      409,
+      'Berkas masih dipakai oleh pelajaran atau sampul kelas (termasuk versi terbit/lama). Lepaskan dulu dan simpan draf sebelum menghapus.',
+    );
+  await client().send(
+    new DeleteObjectCommand({ Bucket: bucket(a.bucket_kind), Key: a.object_key }),
+  );
+  must(await db().from('assets').delete().eq('id', a.id));
+  must(
+    await db()
+      .from('audit_logs')
+      .insert({
+        actor_id: actor.id,
+        action: 'asset.deleted',
+        entity_id: a.id,
+        detail: { filename: a.filename, kind: a.kind, size_bytes: a.size_bytes },
+      }),
+  );
+  return { ok: true, id: a.id };
 }

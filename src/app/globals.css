@@ -1038,6 +1038,28 @@ td small {
   color: var(--muted);
   display: block;
 }
+.asset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 11px;
+}
+.asset-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.asset-rename input {
+  width: 100%;
+  border: 1px solid #cdd4c5;
+  border-radius: 4px;
+  padding: 6px 8px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--ink);
+}
 .sticky-actions {
   position: sticky;
   bottom: 15px;
