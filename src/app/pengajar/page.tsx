@@ -32,9 +32,8 @@ export default async function Instructor({
     <div className="container workspace">
       <div className="workspace-top">
         <div>
-          <div className="eyebrow">STUDIO KELASWASTRA</div>
-          <h1>Ruang untuk berbagi pengetahuan.</h1>
-          <p>Kelola materi, ikuti perjalanan peserta, dan tinjau pengajuan sertifikat.</p>
+          <h1>Studio pengajar.</h1>
+          <p>Kelola materi kelas, pantau progres peserta, dan tinjau pengajuan sertifikat.</p>
         </div>
         {isAdmin && (
           <Link href="/admin" className="button button-outline">
@@ -137,7 +136,7 @@ export default async function Instructor({
         </div>
       </section>
       <section id="peserta" className="panel">
-        <h2>Perjalanan peserta</h2>
+        <h2>Progres peserta</h2>
         <p>Menampilkan hingga 100 pendaftaran terbaru pada kelas yang kamu kelola.</p>
         {people.length ? (
           <div className="table-scroll" style={{ marginTop: 15 }}>

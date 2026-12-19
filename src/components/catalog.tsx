@@ -43,6 +43,7 @@ export function Catalog({
     <div className={`catalog${compact ? ' catalog-compact' : ''}`}>
       <div className="category-tabs" role="group" aria-label="Kategori kelas">
         <button
+          type="button"
           onClick={() => setCategory('')}
           className={!category ? 'active' : ''}
           aria-pressed={!category}
@@ -51,6 +52,7 @@ export function Catalog({
         </button>
         {categories.map((c) => (
           <button
+            type="button"
             key={c.id}
             onClick={() => setCategory(c.slug)}
             className={category === c.slug ? 'active' : ''}
@@ -74,8 +76,8 @@ export function Catalog({
               placeholder="Cari kelas atau topik"
             />
             {query && (
-              <button onClick={() => setQuery('')} aria-label="Hapus pencarian">
-                <X size={16} />
+              <button type="button" onClick={() => setQuery('')} aria-label="Hapus pencarian">
+                <X size={16} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -115,10 +117,10 @@ export function Catalog({
         </div>
       ) : (
         <div className="empty-state">
-          <Search size={28} />
+          <Search size={28} aria-hidden="true" />
           <h2>Belum menemukan kelas?</h2>
           <p>Coba kata kunci atau kategori lain.</p>
-          <button className="button button-outline" onClick={reset}>
+          <button type="button" className="button button-outline" onClick={reset}>
             Hapus filter
           </button>
         </div>

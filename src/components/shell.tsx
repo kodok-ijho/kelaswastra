@@ -1,17 +1,18 @@
 import Link from 'next/link';
-import { BookOpen, Menu } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { Brand } from './brand';
+import { MobileMenu } from './mobile-menu';
 import type { Actor } from '@/lib/types';
 
 export function Header({ actor, demo }: { actor: Actor | null; demo: boolean }) {
-  const staff = actor?.roles.some((role) => role === 'admin' || role === 'instructor');
+  const staff = Boolean(actor?.roles.some((role) => role === 'admin' || role === 'instructor'));
   return (
     <>
       <header className="site-header">
         <div className="container header-inner">
           <Brand />
           <nav className="desktop-nav" aria-label="Navigasi utama">
-            <Link href="/kelas">Jelajahi kelas</Link>
+            <Link href="/kelas">Katalog kelas</Link>
           </nav>
           <div className="header-actions">
             {actor ? (
@@ -36,17 +37,7 @@ export function Header({ actor, demo }: { actor: Actor | null; demo: boolean }) 
                 Masuk
               </Link>
             )}
-            <details className="mobile-menu">
-              <summary aria-label="Buka navigasi">
-                <Menu size={22} />
-              </summary>
-              <nav aria-label="Navigasi ponsel">
-                <Link href="/kelas">Jelajahi kelas</Link>
-                <Link href="/dashboard">Kelas saya</Link>
-                {staff && <Link href="/pengajar">Studio pengajar</Link>}
-                <Link href="/tentang">Tentang KelasWastra</Link>
-              </nav>
-            </details>
+            <MobileMenu staff={staff} />
           </div>
         </div>
       </header>

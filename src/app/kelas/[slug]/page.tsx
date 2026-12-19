@@ -45,11 +45,11 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
               <p className="detail-subtitle">{course.version.subtitle}</p>
               <div className="detail-meta">
                 <span>
-                  <BookOpen size={16} />
+                  <BookOpen size={16} aria-hidden="true" />
                   {course.lesson_count} pelajaran
                 </span>
                 <span>
-                  <Clock3 size={16} />
+                  <Clock3 size={16} aria-hidden="true" />
                   {duration(course.duration)}
                 </span>
                 <span>Bahasa Indonesia</span>
@@ -110,19 +110,23 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
                 )}
                 <ul className="purchase-benefits">
                   <li>
-                    {course.access_days ? <CalendarDays size={16} /> : <InfinityIcon size={16} />}
+                    {course.access_days ? (
+                      <CalendarDays size={16} aria-hidden="true" />
+                    ) : (
+                      <InfinityIcon size={16} aria-hidden="true" />
+                    )}
                     {accessLabel(course.access_days)}
                   </li>
                   <li>
-                    <PlayCircle size={16} />
+                    <PlayCircle size={16} aria-hidden="true" />
                     Video dan materi bacaan
                   </li>
                   <li>
-                    <Download size={16} />
+                    <Download size={16} aria-hidden="true" />
                     Lampiran sesuai materi kelas
                   </li>
                   <li>
-                    <Award size={16} />
+                    <Award size={16} aria-hidden="true" />
                     Sertifikat setelah persetujuan pengajar
                   </li>
                 </ul>
@@ -142,7 +146,7 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
             <ul className="outcomes">
               {course.version.outcomes.map((o, i) => (
                 <li key={i}>
-                  <Check size={17} />
+                  <Check size={17} aria-hidden="true" />
                   {o}
                 </li>
               ))}
@@ -158,7 +162,11 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
                 <ul>
                   {m.lessons.map((l) => (
                     <li key={l.id}>
-                      {l.kind === 'video' ? <PlayCircle size={16} /> : <FileText size={16} />}{' '}
+                      {l.kind === 'video' ? (
+                        <PlayCircle size={16} aria-hidden="true" />
+                      ) : (
+                        <FileText size={16} aria-hidden="true" />
+                      )}{' '}
                       {l.title}
                       <span>{l.kind === 'video' ? duration(l.duration_seconds) : 'Bacaan'}</span>
                     </li>

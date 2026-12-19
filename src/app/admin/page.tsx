@@ -47,9 +47,8 @@ export default async function Admin({
     <div className="container workspace">
       <div className="workspace-top">
         <div>
-          <div className="eyebrow">ADMINISTRASI KELASWASTRA</div>
-          <h1>Kelola ruang belajar.</h1>
-          <p>Akun tim, kategori, transaksi, dan jejak pengelolaan.</p>
+          <h1>Administrasi KelasWastra.</h1>
+          <p>Kelola akun tim, kategori kelas, transaksi, dan jejak pengelolaan.</p>
         </div>
         <Link href="/pengajar" className="button button-primary">
           Kelola kelas & peserta

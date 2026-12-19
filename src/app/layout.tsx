@@ -4,10 +4,13 @@ import { Header, Footer } from '@/components/shell';
 import { currentActor } from '@/lib/server/auth';
 import { configured } from '@/lib/server/config';
 export const metadata: Metadata = {
-  title: { default: 'KelasWastra — Merawat cerita, merangkai karya', template: '%s | KelasWastra' },
+  title: {
+    default: 'KelasWastra | Pengetahuan Busana, Tekstil, dan Kain Tradisional Nusantara',
+    template: '%s | KelasWastra',
+  },
   robots: { index: configured(), follow: configured() },
   description:
-    'Ruang belajar kain, tekstil, batik, tenun, dan kekayaan wastra. Mulai perjalanan belajarmu bersama KelasWastra.',
+    'Platform belajar video berbahasa Indonesia tentang pengenalan serat, klasifikasi tekstil, batik, tenun, pewarnaan alam, dan kain tradisional Nusantara.',
 };
 export const dynamic = 'force-dynamic';
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

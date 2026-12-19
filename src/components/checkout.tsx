@@ -51,7 +51,7 @@ export function CheckoutStatus({ initial, qrImage }: { initial: Order; qrImage: 
         <>
           <h2 style={{ marginTop: 25 }}>Kelasmu sudah terbuka.</h2>
           <p style={{ fontSize: 13, marginBlock: 20 }}>
-            Terima kasih. Selamat memulai perjalanan belajarmu.
+            Terima kasih. Seluruh materi kelas kini sudah dapat diakses.
           </p>
           <Link className="button button-primary" href={`/belajar/${order.course_id}`}>
             Mulai belajar

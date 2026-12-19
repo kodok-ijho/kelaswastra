@@ -55,11 +55,11 @@ export default async function Learn({
                   aria-current={l.id === lessonId ? 'page' : undefined}
                 >
                   {progress.find((p) => p.lesson_id === l.id)?.completed_at ? (
-                    <CheckCircle2 size={16} />
+                    <CheckCircle2 size={16} aria-hidden="true" />
                   ) : l.kind === 'video' ? (
-                    <PlayCircle size={16} />
+                    <PlayCircle size={16} aria-hidden="true" />
                   ) : (
-                    <FileText size={16} />
+                    <FileText size={16} aria-hidden="true" />
                   )}
                   <span>{l.title}</span>
                 </Link>

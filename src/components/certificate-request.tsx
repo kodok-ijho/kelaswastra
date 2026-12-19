@@ -36,7 +36,7 @@ export function CertificateRequest({
           maxLength={3000}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Ceritakan perjalanan belajarmu atau tanggapi catatan pengajar."
+          placeholder="Tulis ringkasan hasil belajarmu atau tanggapi catatan pengajar."
         />
       </label>
       <Button disabled={!eligible} loading={busy} type="submit">

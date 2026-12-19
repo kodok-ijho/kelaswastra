@@ -30,7 +30,7 @@ export default async function Home() {
                 name="q"
                 type="search"
                 maxLength={120}
-                placeholder="Batik, tenun, pewarnaan…"
+                placeholder="Batik, tenun, serat, pewarnaan…"
               />
               <SearchSubmit />
             </Form>
@@ -40,6 +40,8 @@ export default async function Home() {
               src="/images/loom.jpg"
               alt="Benang dan sekoci pada alat tenun"
               fill
+              priority
+              fetchPriority="high"
               sizes="(max-width: 600px) 1px, 36vw"
             />
           </div>
@@ -47,7 +49,7 @@ export default async function Home() {
       </section>
       <section className="container browse-section" aria-labelledby="browse-heading">
         <div className="browse-heading">
-          <h2 id="browse-heading">Temukan kelasmu</h2>
+          <h2 id="browse-heading">Pilih kelas</h2>
           <Link href="/kelas" className="browse-all">
             Lihat semua kelas
           </Link>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { catalog, categories } from '@/lib/server/data';
 import { Catalog } from '@/components/catalog';
-export const metadata: Metadata = { title: 'Jelajahi kelas' };
+export const metadata: Metadata = { title: 'Katalog kelas' };
 export default async function Classes({
   searchParams,
 }: {
@@ -14,7 +14,7 @@ export default async function Classes({
     <>
       <section className="page-heading catalog-page-heading">
         <div className="container">
-          <h1>{query ? 'Hasil pencarian' : 'Jelajahi kelas'}</h1>
+          <h1>{query ? 'Hasil pencarian' : 'Katalog kelas'}</h1>
         </div>
       </section>
       <div className="container catalog-content">

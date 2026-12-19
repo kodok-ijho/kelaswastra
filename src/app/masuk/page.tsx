@@ -20,23 +20,20 @@ export default async function Login({
       <div className="login-art">
         <FabricArt kind="indigo" id="login-art" />
         <div className="login-art-copy">
-          <div className="eyebrow" style={{ color: '#d4ad88' }}>
-            RUANG UNTUK TERUS BERTUMBUH
-          </div>
           <h2>
-            Setiap perjalanan
+            Kenali seratnya,
             <br />
-            dimulai dari
-            <br />
-            rasa ingin tahu.
+            pahami kainnya.
           </h2>
-          <p>Temukan pengetahuan, asah keterampilan, dan dekatkan dirimu dengan kekayaan wastra.</p>
+          <p>
+            Pelajari pengenalan serat, klasifikasi tekstil, teknik batik, tenun, dan kain
+            tradisional Nusantara secara bertahap.
+          </p>
         </div>
       </div>
       <div className="login-panel">
         <div>
-          <div className="eyebrow">SELAMAT DATANG DI KELASWASTRA</div>
-          <h1>Mari mulai belajar.</h1>
+          <h1>Masuk ke KelasWastra.</h1>
           <p>
             Masuk atau buat akun menggunakan Google untuk menyimpan kelas dan progres belajarmu.
           </p>
@@ -68,7 +65,7 @@ export default async function Login({
           </div>
           <div style={{ marginTop: 30 }}>
             <Link className="underlined-link" href="/kelas">
-              Jelajahi kelas terlebih dahulu
+              Lihat daftar kelas terlebih dahulu
             </Link>
           </div>
         </div>

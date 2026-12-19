@@ -4,30 +4,29 @@ export default function Information() {
   return (
     <div className="container">
       <article className="prose">
-        <div className="eyebrow">INFORMASI PESERTA</div>
-        <h1>Belajar dengan jelas.</h1>
+        <h1>Bantuan dan kebijakan peserta.</h1>
         {!configured() && (
           <div className="notice">
             Versi pratinjau. Identitas pengelola, kontak dukungan, dan ketentuan pembelian final
-            harus dilengkapi sebelum layanan komersial dibuka.
+            akan dilengkapi sebelum kelas berbayar dibuka.
           </div>
         )}
         <h2>Akun dan akses kelas</h2>
         <p>
-          KelasWastra menggunakan akun Google untuk masuk. Kelas gratis tetap memerlukan pendaftaran
-          agar progres dapat disimpan. Untuk kelas berbayar, akses diberikan setelah pembayaran QRIS
-          terkonfirmasi.
+          KelasWastra menggunakan akun Google untuk masuk. Kelas gratis dapat diikuti langsung
+          setelah masuk agar progres belajarmu tersimpan. Untuk kelas berbayar, akses dibuka setelah
+          pembayaran terkonfirmasi sesuai metode yang aktif pada halaman pesanan.
         </p>
         <p>
           Masa akses ditampilkan pada halaman kelas sebelum pendaftaran. Durasi kelas berbayar
-          dihitung sejak pembayaran berhasil, sedangkan kelas gratis sejak pendaftaran. Akses tanpa
-          batas waktu berlaku selama layanan dan materi tersedia.
+          dihitung sejak pembayaran terkonfirmasi, sedangkan kelas gratis sejak pendaftaran. Akses
+          tanpa batas waktu berlaku selama layanan dan materi tersedia.
         </p>
         <h2>Pembayaran dan bantuan transaksi</h2>
         <p>
-          Harga yang harus dibayar ditampilkan sebelum QRIS dibuat. Jika pembayaran sudah dilakukan
-          tetapi akses belum terbuka, gunakan pemeriksaan status di halaman pesanan. Simpan nomor
-          pesanan untuk penelusuran oleh pengelola.
+          Nominal dan metode pembayaran yang aktif ditampilkan sebelum pesanan dibuat. Jika
+          pembayaran sudah dilakukan tetapi akses belum terbuka, periksa status melalui halaman
+          pesanan dan simpan nomor pesanan untuk verifikasi oleh pengelola.
         </p>
         <h2>Materi dan sertifikat</h2>
         <p>

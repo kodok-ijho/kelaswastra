@@ -25,7 +25,6 @@ export default async function EditCourse({ params }: { params: Promise<{ id: str
       </div>
       <div className="workspace-top">
         <div>
-          <div className="eyebrow">DARI PENGETAHUAN MENJADI PEMBELAJARAN</div>
           <h1>{data.version.title}</h1>
           <p>Draf diperiksa admin sebelum diterbitkan.</p>
         </div>

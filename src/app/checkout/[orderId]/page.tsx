@@ -20,7 +20,6 @@ export default async function Checkout({ params }: { params: Promise<{ orderId: 
     <div className="container workspace">
       <div className="workspace-top">
         <div>
-          <div className="eyebrow">SATU LANGKAH MENUJU KELASMU</div>
           <h1>Selesaikan pembayaran.</h1>
         </div>
       </div>

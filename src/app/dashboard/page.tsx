@@ -62,12 +62,11 @@ export default async function Dashboard() {
     <div className="container workspace">
       <div className="workspace-top">
         <div>
-          <div className="eyebrow">RUANG BELAJARMU</div>
           <h1>Selamat belajar, {actor.full_name.split(' ')[0]}.</h1>
-          <p>Pelan-pelan, setiap langkah menambah pengetahuan.</p>
+          <p>Pantau progres video, bacaan, dan pengajuan sertifikat kelasmu.</p>
         </div>
         <Link href="/kelas" className="button button-outline">
-          Temukan kelas baru
+          Lihat katalog kelas
         </Link>
       </div>
       <nav className="dashboard-nav">
@@ -132,11 +131,11 @@ export default async function Dashboard() {
         </div>
         {!items.length && (
           <div className="empty-state">
-            <BookOpen size={28} />
-            <h2>Perjalananmu dimulai di sini.</h2>
-            <p>Pilih kelas yang menarik perhatianmu dan mulai belajar.</p>
+            <BookOpen size={28} aria-hidden="true" />
+            <h2>Belum ada kelas yang diikuti.</h2>
+            <p>Pilih kelas dari katalog untuk mulai menyimak materi video dan bacaan.</p>
             <Link href="/kelas" className="button button-primary">
-              Jelajahi kelas
+              Lihat daftar kelas
             </Link>
           </div>
         )}

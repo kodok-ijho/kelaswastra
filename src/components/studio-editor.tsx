@@ -195,7 +195,7 @@ export function StudioEditor({
                   required
                   minLength={3}
                   maxLength={180}
-                  placeholder="Contoh: Perjalanan Fashion Nusantara"
+                  placeholder="Contoh: Pengenalan Serat dan Kain Nusantara"
                   value={version.title}
                   onChange={(e) => setVersion({ ...version, title: e.target.value })}
                 />
