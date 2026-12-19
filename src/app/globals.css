@@ -954,9 +954,34 @@ td small {
   flex-direction: column;
   gap: 10px;
 }
-.upload-zone input {
-  max-width: 100%;
+.upload-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  cursor: pointer;
+}
+.upload-picker-btn {
+  background: #fff;
+  width: 100%;
+  justify-content: center;
+}
+.upload-picker:hover .upload-picker-btn {
+  background: var(--cream);
+  border-color: var(--ink);
+}
+.upload-zone:has(input:focus-visible) .upload-picker-btn {
+  outline: 3px solid #b45e38;
+  outline-offset: 2px;
+}
+.upload-zone:has(input:disabled) .upload-picker {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.upload-file-name {
+  color: var(--muted);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .asset-list {
   list-style: none;

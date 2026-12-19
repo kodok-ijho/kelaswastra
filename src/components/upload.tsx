@@ -1,5 +1,6 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { Upload as UploadIcon } from 'lucide-react';
 import { api } from '@/lib/utils';
 import { Button } from './ui/button';
 import type { Asset } from '@/lib/types';
@@ -33,7 +34,8 @@ export function Upload({
     [busy, setBusy] = useState(false),
     [percent, setPercent] = useState(0),
     [error, setError] = useState('');
-  const cancelled = useRef(false),
+  const inputId = useId(),
+    cancelled = useRef(false),
     xhr = useRef<XMLHttpRequest | null>(null),
     fileInput = useRef<HTMLInputElement | null>(null);
   function put(url: string, blob: Blob, type: string, base: number, total: number) {
@@ -156,7 +158,9 @@ export function Upload({
         </select>
       </label>
       <input
+        id={inputId}
         ref={fileInput}
+        className="sr-only"
         aria-label="Pilih berkas untuk diunggah"
         type="file"
         disabled={busy}
@@ -169,6 +173,17 @@ export function Upload({
         }
         onChange={(e) => setFile(e.target.files?.[0] || null)}
       />
+      <label htmlFor={inputId} className="upload-picker">
+        <span className="button button-outline button-small upload-picker-btn">
+          <UploadIcon size={14} aria-hidden="true" />
+          {file ? 'Ganti berkas' : 'Pilih berkas'}
+        </span>
+        <span className="upload-file-name">
+          {file
+            ? `${file.name} (${(file.size / 1024 ** 2).toFixed(1)} MB)`
+            : 'Belum ada berkas dipilih'}
+        </span>
+      </label>
       <div className="action-row">
         <Button size="sm" onClick={start} disabled={!file || busy} type="button">
           {busy ? `Mengunggah ${percent}%` : 'Unggah berkas'}
