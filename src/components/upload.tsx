@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react';
 import { Upload as UploadIcon } from 'lucide-react';
 import { api } from '@/lib/utils';
 import { Button } from './ui/button';
+import { CoverCropper, DEFAULT_COVER_CROP, cropCoverToFile, type CoverCrop } from './cover-cropper';
 import type { Asset } from '@/lib/types';
 export type UploadedAsset = Asset & { url: string | null };
 function videoDuration(file: File): Promise<number> {
@@ -31,6 +32,7 @@ export function Upload({
 }) {
   const [kind, setKind] = useState<'video' | 'attachment' | 'cover'>('video'),
     [file, setFile] = useState<File | null>(null),
+    [crop, setCrop] = useState<CoverCrop>(DEFAULT_COVER_CROP),
     [busy, setBusy] = useState(false),
     [percent, setPercent] = useState(0),
     [error, setError] = useState('');
@@ -65,7 +67,8 @@ export function Upload({
     cancelled.current = false;
     let id: string | null = null;
     try {
-      const duration = kind === 'video' ? await videoDuration(file) : undefined;
+      const uploadFile = kind === 'cover' ? await cropCoverToFile(file, crop) : file;
+      const duration = kind === 'video' ? await videoDuration(uploadFile) : undefined;
       const created = await api<{
         id: string;
         multipart: boolean;
@@ -74,14 +77,14 @@ export function Upload({
       }>('/api/uploads/start', {
         courseId,
         kind,
-        filename: file.name,
-        contentType: file.type,
-        size: file.size,
+        filename: uploadFile.name,
+        contentType: uploadFile.type,
+        size: uploadFile.size,
       });
       id = created.id;
       const parts: { PartNumber: number; ETag: string }[] = [];
       if (created.multipart) {
-        const count = Math.ceil(file.size / created.partSize);
+        const count = Math.ceil(uploadFile.size / created.partSize);
         for (let part = 1; part <= count; part++) {
           if (cancelled.current) throw new Error('Unggahan dibatalkan.');
           let tag = '';
@@ -90,10 +93,10 @@ export function Upload({
               const signed = await api<{ url: string }>('/api/uploads/part', { id, part });
               tag = await put(
                 signed.url,
-                file.slice((part - 1) * created.partSize, part * created.partSize),
-                file.type,
+                uploadFile.slice((part - 1) * created.partSize, part * created.partSize),
+                uploadFile.type,
                 (part - 1) * created.partSize,
-                file.size,
+                uploadFile.size,
               );
               if (!tag)
                 throw new Error('ETag tidak terbaca. Tambahkan ETag pada ExposeHeaders CORS R2.');
@@ -106,7 +109,7 @@ export function Upload({
         }
       } else {
         if (cancelled.current) throw new Error('Unggahan dibatalkan.');
-        await put(created.url!, file, file.type, 0, file.size);
+        await put(created.url!, uploadFile, uploadFile.type, 0, uploadFile.size);
       }
       if (cancelled.current) throw new Error('Unggahan dibatalkan.');
       const result = await api<{ id: string; url: string | null; filename: string }>(
@@ -121,15 +124,16 @@ export function Upload({
         object_key: '',
         bucket_kind: kind === 'cover' ? 'public' : 'private',
         kind,
-        filename: file.name,
-        content_type: file.type,
-        size_bytes: file.size,
+        filename: uploadFile.name,
+        content_type: uploadFile.type,
+        size_bytes: uploadFile.size,
         duration_seconds: duration || null,
         status: 'ready',
         upload_id: null,
         url: result.url,
       });
       setFile(null);
+      setCrop(DEFAULT_COVER_CROP);
       if (fileInput.current) fileInput.current.value = '';
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unggahan gagal.');
@@ -149,6 +153,7 @@ export function Upload({
           onChange={(e) => {
             setKind(e.target.value as typeof kind);
             setFile(null);
+            setCrop(DEFAULT_COVER_CROP);
             if (fileInput.current) fileInput.current.value = '';
           }}
         >
@@ -171,7 +176,10 @@ export function Upload({
               ? 'application/pdf'
               : 'image/jpeg,image/png,image/webp'
         }
-        onChange={(e) => setFile(e.target.files?.[0] || null)}
+        onChange={(e) => {
+          setFile(e.target.files?.[0] || null);
+          setCrop(DEFAULT_COVER_CROP);
+        }}
       />
       <label htmlFor={inputId} className="upload-picker">
         <span className="button button-outline button-small upload-picker-btn">
@@ -184,6 +192,9 @@ export function Upload({
             : 'Belum ada berkas dipilih'}
         </span>
       </label>
+      {kind === 'cover' && file && (
+        <CoverCropper file={file} crop={crop} disabled={busy} onChange={setCrop} />
+      )}
       <div className="action-row">
         <Button size="sm" onClick={start} disabled={!file || busy} type="button">
           {busy ? `Mengunggah ${percent}%` : 'Unggah berkas'}

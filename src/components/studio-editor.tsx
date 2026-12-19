@@ -244,7 +244,13 @@ export function StudioEditor({
                   alt="Pratinjau sampul"
                   width={600}
                   height={340}
-                  style={{ height: 170, width: '100%', objectFit: 'cover', borderRadius: 4 }}
+                  style={{
+                    aspectRatio: '16 / 9',
+                    height: 'auto',
+                    width: '100%',
+                    objectFit: 'cover',
+                    borderRadius: 4,
+                  }}
                 />
               )}
             </fieldset>
