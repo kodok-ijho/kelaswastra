@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { preconnect } from 'react-dom';
 import { CheckCircle2, PlayCircle, FileText } from 'lucide-react';
 import { requirePageActor } from '@/lib/server/auth';
-import { lessonAccess, lessonPayload } from '@/lib/server/lesson';
+import { lessonAccess, lessonPayload, upgradedLessonId } from '@/lib/server/lesson';
 import { modulesFor, progressFor } from '@/lib/server/data';
 import { db, must } from '@/lib/server/supabase';
 import { LessonPlayer } from '@/components/lesson-player';
@@ -16,7 +16,11 @@ export default async function Learn({
   const { courseId, lessonId } = await params;
   const actor = await requirePageActor(`/belajar/${courseId}/${lessonId}`);
   const access = await lessonAccess(actor, lessonId).catch(() => null);
-  if (!access || access.courseId !== courseId) notFound();
+  if (!access || access.courseId !== courseId) {
+    const replacement = await upgradedLessonId(actor, courseId, lessonId).catch(() => null);
+    if (replacement && replacement !== lessonId) redirect(`/belajar/${courseId}/${replacement}`);
+    notFound();
+  }
   const [payload, versionRes, modules] = await Promise.all([
     lessonPayload(actor, lessonId, access),
     db().from('course_versions').select('title').eq('id', access.versionId).single(),

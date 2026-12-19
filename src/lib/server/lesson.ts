@@ -4,6 +4,7 @@ import { canEdit, HttpError } from './auth';
 import { accessActive } from '../domain/rules';
 import type { Actor, Asset, Enrollment, Lesson } from '../types';
 import { signedRead, VIDEO_SIGNED_TTL, PRIVATE_SIGNED_TTL } from './storage';
+import { modulesFor } from './data';
 export type LessonAccess = {
   lesson: Lesson;
   enrollment: Enrollment | null;
@@ -45,6 +46,63 @@ export async function lessonAccess(actor: Actor, id: string): Promise<LessonAcce
     courseId: version.course_id,
     versionId: lessonModule.version_id,
   };
+}
+export async function upgradedLessonId(
+  actor: Actor,
+  courseId: string,
+  oldLessonId: string,
+): Promise<string | null> {
+  const enrollment: Enrollment | null = maybe(
+    await db()
+      .from('enrollments')
+      .select('*')
+      .eq('user_id', actor.id)
+      .eq('course_id', courseId)
+      .maybeSingle(),
+  );
+  if (!enrollment || !accessActive(enrollment)) return null;
+  const oldLesson = maybe(
+    await db().from('lessons').select('id, module_id').eq('id', oldLessonId).maybeSingle(),
+  );
+  if (!oldLesson) return null;
+  const oldModule = maybe(
+    await db().from('modules').select('version_id').eq('id', oldLesson.module_id).maybeSingle(),
+  );
+  if (!oldModule) return null;
+  const oldVersion = maybe(
+    await db()
+      .from('course_versions')
+      .select('course_id')
+      .eq('id', oldModule.version_id)
+      .maybeSingle(),
+  );
+  if (!oldVersion || oldVersion.course_id !== courseId) return null;
+  const modules = await modulesFor(enrollment.version_id);
+  const lessons = modules.flatMap((m) => m.lessons);
+  if (!lessons.length) return null;
+  const oldContent = maybe(
+    await db()
+      .from('lesson_contents')
+      .select('video_asset_id')
+      .eq('lesson_id', oldLessonId)
+      .maybeSingle(),
+  );
+  if (oldContent?.video_asset_id) {
+    const match = maybe(
+      await db()
+        .from('lesson_contents')
+        .select('lesson_id')
+        .in(
+          'lesson_id',
+          lessons.map((l) => l.id),
+        )
+        .eq('video_asset_id', oldContent.video_asset_id)
+        .limit(1)
+        .maybeSingle(),
+    );
+    if (match?.lesson_id) return match.lesson_id;
+  }
+  return lessons[0].id;
 }
 export async function lessonPayload(actor: Actor, id: string, existingAccess?: LessonAccess) {
   const access = existingAccess ?? (await lessonAccess(actor, id));
