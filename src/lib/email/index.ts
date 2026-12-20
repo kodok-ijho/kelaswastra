@@ -2,7 +2,11 @@ import { NoopEmailProvider, ResendEmailProvider } from './resend';
 import type { EmailMessage, EmailProvider, EmailSendResult } from './types';
 
 export type { EmailMessage, EmailProvider, EmailSendResult } from './types';
-export { manualTransferApprovedEmail, manualTransferRejectedEmail } from './templates';
+export {
+  manualTransferAdminAlertEmail,
+  manualTransferApprovedEmail,
+  manualTransferRejectedEmail,
+} from './templates';
 
 export function resolveEmailProvider(): EmailProvider {
   const provider = (process.env.EMAIL_PROVIDER || 'resend').trim().toLowerCase();

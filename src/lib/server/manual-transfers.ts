@@ -7,6 +7,7 @@ import { accessActive, coursePricing } from '../domain/rules';
 import { rpc } from './http';
 import { signedProofRead, startManualProofUpload, verifyStoredProof } from './storage';
 import {
+  manualTransferAdminAlertEmail,
   manualTransferApprovedEmail,
   manualTransferRejectedEmail,
   sendEmail,
@@ -244,6 +245,63 @@ export async function startOrderProofUpload(
   });
 }
 
+async function resolveAdminNotificationEmails(): Promise<string[]> {
+  const configuredList = (process.env.ADMIN_NOTIFICATION_EMAIL || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item.includes('@'));
+  if (configuredList.length) return Array.from(new Set(configuredList));
+
+  try {
+    const adminRoles = must(
+      await db().from('user_roles').select('user_id').eq('role', 'admin').limit(20),
+    );
+    const emails = await Promise.all(
+      adminRoles.map(async (row) => {
+        try {
+          const res = await db().auth.admin.getUserById(row.user_id);
+          return res.data?.user?.email?.trim().toLowerCase() || null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return Array.from(new Set(emails.filter((email): email is string => Boolean(email))));
+  } catch {
+    return [];
+  }
+}
+
+async function notifyAdminsProofSubmitted(
+  actor: Actor,
+  order: Order,
+  emailProvider?: EmailProvider,
+) {
+  const recipients = await resolveAdminNotificationEmails();
+  if (!recipients.length) return;
+  const adminQueueUrl = `${appUrl()}/admin#transfer-manual`;
+  await Promise.allSettled(
+    recipients.map(async (to) => {
+      const message = manualTransferAdminAlertEmail({
+        to,
+        learnerName: actor.full_name || 'Peserta',
+        learnerEmail: order.buyer_email || actor.email || null,
+        courseTitle: order.course_title,
+        referenceCode: order.transfer_reference_code || order.id,
+        orderAmount: order.amount,
+        claimedAmount: order.transfer_amount_claimed ?? order.amount,
+        senderName: order.sender_name || '-',
+        senderBank: order.sender_bank || '-',
+        transferDate: order.transfer_date || '-',
+        transferNote: order.transfer_note || null,
+        attemptNumber: order.proof_attempt_count ?? 1,
+        adminQueueUrl,
+      });
+      await sendEmail(message, emailProvider);
+    }),
+  );
+}
+
 export async function commitManualTransferProof(
   actor: Actor,
   orderId: string,
@@ -255,6 +313,7 @@ export async function commitManualTransferProof(
     transferDate: string;
     transferNote: string;
   },
+  emailProvider?: EmailProvider,
 ) {
   const cfg = manualTransferConfig();
   const expectedPrefix = `payment-proofs/${actor.id}/${orderId}/`;
@@ -294,6 +353,17 @@ export async function commitManualTransferProof(
     p_transfer_note: input.transferNote,
     p_max_attempts: cfg.maxAttempts,
   })) as Order;
+  try {
+    await notifyAdminsProofSubmitted(actor, updated, emailProvider);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'email.admin_alert_failed',
+        orderId: updated.id,
+        error: error instanceof Error ? error.message : 'unknown',
+      }),
+    );
+  }
   return updated;
 }
 

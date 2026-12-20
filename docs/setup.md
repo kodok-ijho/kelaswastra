@@ -85,6 +85,7 @@ Environment variable yang diperlukan di `.env.local` dan Vercel:
 - `EMAIL_PROVIDER=resend`
 - `RESEND_API_KEY=` (API key dari dashboard [Resend](https://resend.com))
 - `EMAIL_FROM=` (mis. `KelasWastra <no-reply@domain-terverifikasi.id>`)
+- `ADMIN_NOTIFICATION_EMAIL=` (opsional; email admin penerima notifikasi saat bukti transfer masuk, bisa dipisah koma; jika kosong otomatis mengambil email akun berperan `admin`)
 - `APP_BASE_URL=` (origin produksi, mis. `https://kelaswastra.vercel.app`)
 
 Jika `RESEND_API_KEY` atau `EMAIL_FROM` belum diisi, persetujuan dan penolakan admin tetap berjalan normal dan status email dicatat sebagai `skipped` tanpa membatalkan akses peserta.

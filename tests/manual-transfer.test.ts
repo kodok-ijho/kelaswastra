@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { detectProofMime } from '../src/lib/domain/rules';
 import {
+  manualTransferAdminAlertEmail,
   manualTransferApprovedEmail,
   manualTransferRejectedEmail,
   resolveEmailProvider,
@@ -153,6 +154,28 @@ describe('email notification layer', () => {
     };
     const result = await sendEmail(msg, throwingProvider);
     expect(result).toEqual({ status: 'failed', error: 'SMTP down' });
+  });
+
+  it('builds admin alert email highlighting amount mismatch and direct admin queue link', () => {
+    const alert = manualTransferAdminAlertEmail({
+      to: 'admin@example.test',
+      learnerName: 'Siti',
+      learnerEmail: 'siti@example.test',
+      courseTitle: 'Perjalanan Fashion Nusantara',
+      referenceCode: 'KW-20261220-AA11BB',
+      orderAmount: 25000,
+      claimedAmount: 20000,
+      senderName: 'Siti Aminah',
+      senderBank: 'BCA',
+      transferDate: '2026-12-20',
+      transferNote: 'Transfer dari HP',
+      attemptNumber: 1,
+      adminQueueUrl: 'https://kelaswastra.vercel.app/admin#transfer-manual',
+    });
+    expect(alert.subject).toContain('KW-20261220-AA11BB');
+    expect(alert.text).toContain('PERHATIAN: BERBEDA DARI TAGIHAN');
+    expect(alert.html).toContain('https://kelaswastra.vercel.app/admin#transfer-manual');
+    expect(alert.html).not.toContain('\u2014');
   });
 });
 

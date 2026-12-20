@@ -699,4 +699,37 @@ describe('database authorization and atomic workflows', () => {
       ),
     ).rejects.toThrow('Batas waktu');
   });
+  it('auto-activates pre-approved email course grants on first login and immediately for existing users', async () => {
+    const f = await fixture();
+    const queued = (
+      await sql<{ res: { status: string } }>(
+        "select kw_grant_course_by_email($1,'CalonPembeli@Example.Test',$2,'Pembeli awal') res",
+        [admin, f.cid],
+      )
+    )[0].res;
+    expect(queued.status).toBe('queued_for_first_login');
+
+    const newUid = randomUUID();
+    await sql('insert into auth.users(id,raw_user_meta_data) values($1,$2)', [
+      newUid,
+      JSON.stringify({ full_name: 'Calon Pembeli', email: 'calonpembeli@example.test' }),
+    ]);
+
+    const enrolled = await sql<{ version_id: string; revoked_at: unknown }>(
+      'select version_id,revoked_at from enrollments where user_id=$1 and course_id=$2',
+      [newUid, f.cid],
+    );
+    expect(enrolled).toHaveLength(1);
+    expect(enrolled[0].version_id).toBe(f.vid);
+    expect(enrolled[0].revoked_at).toBeNull();
+
+    const grant = (
+      await sql<{ claimed_user_id: string | null; claimed_at: unknown }>(
+        "select claimed_user_id,claimed_at from pending_course_grants where email='calonpembeli@example.test' and course_id=$1",
+        [f.cid],
+      )
+    )[0];
+    expect(grant.claimed_user_id).toBe(newUid);
+    expect(grant.claimed_at).toBeTruthy();
+  });
 });

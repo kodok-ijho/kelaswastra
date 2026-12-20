@@ -115,3 +115,77 @@ export function manualTransferRejectedEmail(params: {
     text: textLines.join('\n'),
   };
 }
+
+export function manualTransferAdminAlertEmail(params: {
+  to: string;
+  learnerName: string;
+  learnerEmail: string | null;
+  courseTitle: string;
+  referenceCode: string;
+  orderAmount: number;
+  claimedAmount: number;
+  senderName: string;
+  senderBank: string;
+  transferDate: string;
+  transferNote?: string | null;
+  attemptNumber: number;
+  adminQueueUrl: string;
+}): EmailMessage {
+  const mismatch = params.claimedAmount !== params.orderAmount;
+  const formattedOrder = rupiah(params.orderAmount);
+  const formattedClaimed = rupiah(params.claimedAmount);
+  const safeLearner = escapeHtml(params.learnerName || 'Peserta');
+  const safeEmail = params.learnerEmail ? escapeHtml(params.learnerEmail) : '-';
+  const safeCourse = escapeHtml(params.courseTitle);
+  const safeRef = escapeHtml(params.referenceCode);
+  const safeSender = escapeHtml(params.senderName);
+  const safeBank = escapeHtml(params.senderBank);
+  const safeDate = escapeHtml(params.transferDate);
+  const safeNote = params.transferNote ? escapeHtml(params.transferNote) : '';
+
+  const textLines = [
+    'Halo Admin KelasWastra,',
+    '',
+    `Ada bukti transfer baru (percobaan ke-${params.attemptNumber}) yang perlu diverifikasi.`,
+    '',
+    `Kode referensi: ${params.referenceCode}`,
+    `Kelas: ${params.courseTitle}`,
+    `Peserta: ${params.learnerName || 'Peserta'} (${params.learnerEmail || '-'})`,
+    `Tagihan kelas: ${formattedOrder}`,
+    `Nominal dilaporkan: ${formattedClaimed}${mismatch ? ' [PERHATIAN: BERBEDA DARI TAGIHAN]' : ''}`,
+    `Pengirim: ${params.senderName} (${params.senderBank})`,
+    `Tanggal transfer: ${params.transferDate}`,
+    ...(params.transferNote ? [`Catatan peserta: ${params.transferNote}`] : []),
+    '',
+    `Buka antrean verifikasi admin: ${params.adminQueueUrl}`,
+  ];
+
+  const html = `
+<div style="font-family: Arial, Helvetica, sans-serif; color: #253c32; background: #fcfbf7; padding: 24px; line-height: 1.6;">
+  <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #dedfd5; border-radius: 6px; padding: 28px;">
+    <p style="margin: 0 0 12px; font-size: 13px; color: #a04e32; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;">Notifikasi Admin · KelasWastra</p>
+    <h1 style="margin: 0 0 14px; font-family: Georgia, serif; font-size: 24px; font-weight: 400; color: #253c32;">Perlu verifikasi transfer manual.</h1>
+    <p style="margin: 0 0 14px; color: #535c53;">Peserta baru saja mengunggah bukti transfer (percobaan ke-${params.attemptNumber}) untuk kelas <strong style="color: #253c32;">${safeCourse}</strong>.</p>
+    ${mismatch ? `<div style="margin: 0 0 14px; padding: 12px; background: #f7e8e0; border-radius: 4px; color: #8a3c22; font-size: 13px;"><strong>Perhatian:</strong> Nominal yang dilaporkan (${escapeHtml(formattedClaimed)}) berbeda dari tagihan kelas (${escapeHtml(formattedOrder)}).</div>` : ''}
+    <table style="width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px;">
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Kode referensi</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right; font-weight: 600;">${safeRef}</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Peserta</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safeLearner} (${safeEmail})</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Tagihan kelas</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right; font-weight: 600;">${escapeHtml(formattedOrder)}</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Nominal dilaporkan</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right; font-weight: 600;">${escapeHtml(formattedClaimed)}</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Pengirim</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safeSender} (${safeBank})</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Tanggal transfer</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safeDate}</td></tr>
+    </table>
+    ${safeNote ? `<p style="margin: 0 0 16px; padding: 12px; background: #f2eee5; border-radius: 4px; font-size: 13px; color: #253c32;"><strong>Catatan peserta:</strong> ${safeNote}</p>` : ''}
+    <p style="margin: 22px 0 0;">
+      <a href="${escapeHtml(params.adminQueueUrl)}" style="display: inline-block; background: #253c32; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 5px; font-size: 14px; font-weight: 600;">Buka antrean verifikasi admin</a>
+    </p>
+  </div>
+</div>`.trim();
+
+  return {
+    to: params.to,
+    subject: `[Verifikasi Diperlukan] Transfer manual: ${params.courseTitle} (${params.referenceCode})`,
+    html,
+    text: textLines.join('\n'),
+  };
+}
