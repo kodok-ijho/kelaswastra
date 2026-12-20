@@ -59,35 +59,83 @@ export function EnrollButton({
   courseId,
   price,
   disabled = false,
+  methods = { manualTransfer: false, dokuQris: true },
 }: {
   courseId: string;
   price: number;
   disabled?: boolean;
+  methods?: { manualTransfer: boolean; dokuQris: boolean };
 }) {
-  const [busy, setBusy] = useState(false),
+  const defaultMethod: 'manual_transfer' | 'doku_qris' = methods.manualTransfer
+    ? 'manual_transfer'
+    : 'doku_qris';
+  const [method, setMethod] = useState<'manual_transfer' | 'doku_qris'>(defaultMethod),
+    [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const router = useRouter();
+  const bothMethods = price > 0 && methods.manualTransfer && methods.dokuQris;
+  const noPaidMethod = price > 0 && !methods.manualTransfer && !methods.dokuQris;
   return (
     <div>
-      <Button
-        className="full-width"
-        disabled={busy || disabled}
-        onClick={async () => {
-          setBusy(true);
-          setError('');
-          try {
-            const r = await api<{ free?: boolean; orderId?: string }>('/api/orders', { courseId });
-            router.push(r.free ? `/belajar/${courseId}` : `/checkout/${r.orderId}`);
-            router.refresh();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : 'Pendaftaran gagal.');
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? <Loader2 size={18} className="spin" /> : null}
-        {price ? 'Beli kelas ini' : 'Ikuti kelas gratis'}
-      </Button>
+      {bothMethods && (
+        <fieldset className="discount-choice" style={{ marginBottom: 14 }}>
+          <legend>Metode pembayaran</legend>
+          <div className="choice-row">
+            <label className="choice-pill">
+              <input
+                type="radio"
+                name={`paymentMethod-${courseId}`}
+                value="manual_transfer"
+                checked={method === 'manual_transfer'}
+                onChange={() => setMethod('manual_transfer')}
+              />
+              <span>Transfer Bank Manual (verifikasi admin)</span>
+            </label>
+            <label className="choice-pill">
+              <input
+                type="radio"
+                name={`paymentMethod-${courseId}`}
+                value="doku_qris"
+                checked={method === 'doku_qris'}
+                onChange={() => setMethod('doku_qris')}
+              />
+              <span>QRIS (DOKU)</span>
+            </label>
+          </div>
+        </fieldset>
+      )}
+      {noPaidMethod ? (
+        <div className="notice" style={{ marginBottom: 0 }}>
+          Pembayaran kelas berbayar belum diaktifkan oleh pengelola.
+        </div>
+      ) : (
+        <Button
+          className="full-width"
+          disabled={busy || disabled}
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              const r = await api<{ free?: boolean; orderId?: string }>('/api/orders', {
+                courseId,
+                ...(price > 0 ? { paymentMethod: method } : {}),
+              });
+              router.push(r.free ? `/belajar/${courseId}` : `/checkout/${r.orderId}`);
+              router.refresh();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Pendaftaran gagal.');
+              setBusy(false);
+            }
+          }}
+        >
+          {price
+            ? method === 'manual_transfer' && !bothMethods
+              ? 'Beli kelas via Transfer Bank'
+              : 'Lanjutkan pembayaran'
+            : 'Ikuti kelas gratis'}
+        </Button>
+      )}
       {error && (
         <p role="alert" className="form-error">
           {error}

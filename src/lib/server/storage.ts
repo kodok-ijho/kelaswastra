@@ -11,9 +11,10 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { env } from './config';
+import { env, manualTransferConfig } from './config';
 import { db, maybe, must } from './supabase';
 import { HttpError } from './auth';
+import { detectProofMime, PROOF_MIME_EXT } from '../domain/rules';
 import type { Actor, Asset } from '../types';
 import { requireEditor } from './auth';
 const client = () =>
@@ -277,4 +278,105 @@ export async function deleteAsset(actor: Actor, id: string) {
       }),
   );
   return { ok: true, id: a.id };
+}
+
+export const PROOF_SIGNED_TTL = 180;
+
+export function proofExtension(filename: string) {
+  const clean = filename.trim().toLowerCase();
+  const idx = clean.lastIndexOf('.');
+  return idx > 0 ? clean.slice(idx + 1) : '';
+}
+
+export function validateProofDeclaration(input: {
+  filename: string;
+  contentType: string;
+  size: number;
+  maxBytes?: number;
+}) {
+  const maxBytes = input.maxBytes ?? manualTransferConfig().maxProofBytes;
+  const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+  const mime = input.contentType as keyof typeof PROOF_MIME_EXT;
+  const allowedExts = PROOF_MIME_EXT[mime];
+  const ext = proofExtension(input.filename);
+  if (!allowedExts || !ext || !allowedExts.includes(ext)) {
+    throw new HttpError(
+      400,
+      'Format bukti transfer harus JPG, PNG, WebP, atau PDF yang sesuai dengan ekstensi berkas.',
+    );
+  }
+  if (!Number.isInteger(input.size) || input.size <= 0 || input.size > maxBytes) {
+    throw new HttpError(400, `Ukuran bukti transfer maksimal ${maxMb} MB.`);
+  }
+  return { mime, ext: ext === 'jpeg' ? 'jpg' : ext };
+}
+
+export async function startManualProofUpload(params: {
+  userId: string;
+  orderId: string;
+  attempt: number;
+  filename: string;
+  contentType: string;
+  size: number;
+}) {
+  const { mime, ext } = validateProofDeclaration(params);
+  const key = `payment-proofs/${params.userId}/${params.orderId}/${params.attempt}-${crypto.randomUUID()}.${ext}`;
+  const url = await getSignedUrl(
+    client(),
+    new PutObjectCommand({
+      Bucket: bucket('private'),
+      Key: key,
+      ContentType: mime,
+    }),
+    { expiresIn: 300 },
+  );
+  return { objectKey: key, url, contentType: mime, attempt: params.attempt };
+}
+
+export async function verifyStoredProof(objectKey: string, maxBytes?: number) {
+  const limit = maxBytes ?? manualTransferConfig().maxProofBytes;
+  const privateBucket = bucket('private');
+  let head;
+  try {
+    head = await client().send(new HeadObjectCommand({ Bucket: privateBucket, Key: objectKey }));
+  } catch {
+    throw new HttpError(400, 'Berkas bukti transfer belum ditemukan di penyimpanan.');
+  }
+  const size = Number(head.ContentLength || 0);
+  if (!Number.isFinite(size) || size <= 0 || size > limit) {
+    await client()
+      .send(new DeleteObjectCommand({ Bucket: privateBucket, Key: objectKey }))
+      .catch(() => {});
+    throw new HttpError(
+      400,
+      `Ukuran berkas bukti transfer tidak valid (maksimal ${Math.round(limit / (1024 * 1024))} MB).`,
+    );
+  }
+  const sample = await client().send(
+    new GetObjectCommand({ Bucket: privateBucket, Key: objectKey, Range: 'bytes=0-15' }),
+  );
+  const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
+  const detectedMime = detectProofMime(bytes);
+  const ext = proofExtension(objectKey);
+  if (!detectedMime || !PROOF_MIME_EXT[detectedMime].includes(ext)) {
+    await client()
+      .send(new DeleteObjectCommand({ Bucket: privateBucket, Key: objectKey }))
+      .catch(() => {});
+    throw new HttpError(
+      400,
+      'Isi berkas bukti transfer tidak cocok dengan format JPG, PNG, WebP, atau PDF yang diizinkan.',
+    );
+  }
+  return { mimeType: detectedMime, sizeBytes: size };
+}
+
+export async function signedProofRead(objectKey: string, ttl = PROOF_SIGNED_TTL) {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: bucket('private'),
+      Key: objectKey,
+    }),
+    { expiresIn: Math.max(60, Math.min(ttl, 300)) },
+  );
 }

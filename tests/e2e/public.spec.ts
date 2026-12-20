@@ -74,6 +74,12 @@ test('protected routes redirect to login and unconfigured services never simulat
   const response = await request.post('/api/orders', { data: { courseId: 'demo-course-0' } });
   expect(response.status()).toBe(503);
   expect(await response.json()).toEqual({ error: 'Layanan belum dikonfigurasi.' });
+  const manualResponse = await request.post('/api/orders', {
+    data: { courseId: 'demo-course-0', paymentMethod: 'manual_transfer' },
+  });
+  expect(manualResponse.status()).toBe(503);
+  const adminQueueResponse = await request.get('/api/admin/manual-transfers');
+  expect(adminQueueResponse.status()).toBe(503);
 });
 test('missing pages and certificates return 404; security headers are present', async ({
   request,

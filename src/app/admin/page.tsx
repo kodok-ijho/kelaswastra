@@ -4,6 +4,8 @@ import { requirePageActor } from '@/lib/server/auth';
 import { categories } from '@/lib/server/data';
 import { db, must } from '@/lib/server/supabase';
 import { CategoryForm, ReconcilePayments } from '@/components/admin-tools';
+import { ManualTransferAdmin } from '@/components/manual-transfer-admin';
+import { listManualTransfersForAdmin } from '@/lib/server/manual-transfers';
 import { ActionButton } from '@/components/actions';
 import { dateLabel, rupiah, statusLabel } from '@/lib/domain/rules';
 import type { Order, Profile } from '@/lib/types';
@@ -26,6 +28,7 @@ export default async function Admin({
     userCount,
     orderCount,
     usedCatsResult,
+    manualTransfers,
   ] = await Promise.all([
     categories(),
     db()
@@ -40,7 +43,11 @@ export default async function Admin({
     db().from('profiles').select('id', { count: 'exact', head: true }),
     db().from('orders').select('id', { count: 'exact', head: true }),
     db().from('course_versions').select('category_id').not('category_id', 'is', null),
+    listManualTransfersForAdmin(actor),
   ]);
+  const pendingManualCount = manualTransfers.filter(
+    (item) => item.status === 'pending_verification',
+  ).length;
   const users: Profile[] = must(userResult),
     roles = must(roleResult),
     orders: Order[] = must(orderResult),
@@ -62,9 +69,10 @@ export default async function Admin({
         </Link>
       </div>
       <nav className="dashboard-nav">
-        <a href="#akun" className="active">
-          Akun
+        <a href="#transfer-manual" className="active">
+          Transfer manual ({pendingManualCount})
         </a>
+        <a href="#akun">Akun</a>
         <a href="#transaksi">Transaksi</a>
         <a href="#kategori">Kategori</a>
         <a href="#audit">Audit</a>
@@ -83,6 +91,14 @@ export default async function Admin({
           <strong>{orderCount.count || 0}</strong>
         </div>
       </div>
+      <section id="transfer-manual" className="panel">
+        <h2>Verifikasi transfer bank manual</h2>
+        <p>
+          Cocokkan bukti transfer dengan mutasi rekening sebelum menyetujui. Persetujuan akan
+          mengaktifkan akses kelas secara atomik dan mengirim notifikasi email ke peserta.
+        </p>
+        <ManualTransferAdmin initialItems={manualTransfers} />
+      </section>
       <section id="akun" className="panel">
         <h2>Akun dan pengajar</h2>
         <p>

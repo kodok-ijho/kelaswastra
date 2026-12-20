@@ -200,8 +200,78 @@ export function statusLabel(status: string) {
     expired: 'Kedaluwarsa',
     failed: 'Gagal',
     refunded: 'Dikembalikan',
+    awaiting_transfer: 'Menunggu upload bukti',
+    pending_verification: 'Menunggu verifikasi admin',
+    verified: 'Terverifikasi',
     approved: 'Disetujui',
-    rejected: 'Perlu perbaikan',
+    rejected: 'Ditolak',
   };
   return labels[status] || status;
 }
+export function emailStatusLabel(status: string | null | undefined) {
+  const labels: Record<string, string> = {
+    pending: 'Email belum dikirim',
+    sent: 'Email terkirim',
+    failed: 'Email gagal terkirim',
+    skipped: 'Email dilewati (belum dikonfigurasi)',
+  };
+  return status ? labels[status] || status : 'Belum dikirim';
+}
+export function dateTimeLabel(date: string | null | undefined) {
+  return date
+    ? new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date(date)) + ' WIB'
+    : '-';
+}
+export function detectProofMime(
+  bytes: Uint8Array,
+): 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf' | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg';
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  )
+    return 'image/png';
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  )
+    return 'image/webp';
+  if (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  )
+    return 'application/pdf';
+  return null;
+}
+export const PROOF_MIME_EXT: Record<
+  'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf',
+  string[]
+> = {
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/png': ['png'],
+  'image/webp': ['webp'],
+  'application/pdf': ['pdf'],
+};

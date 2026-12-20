@@ -4,6 +4,15 @@ import { requireActor, requireAdmin, HttpError, canEdit } from '@/lib/server/aut
 import { db, must, maybe } from '@/lib/server/supabase';
 import { configured } from '@/lib/server/config';
 import { createOrder, syncOrder } from '@/lib/server/payments';
+import {
+  commitManualTransferProof,
+  getOrderProofAccess,
+  listManualTransfersForAdmin,
+  rejectManualTransfer,
+  resendManualTransferEmail,
+  startOrderProofUpload,
+  verifyManualTransfer,
+} from '@/lib/server/manual-transfers';
 import { verifyNotification } from '@/lib/server/doku';
 import { lessonAccess, lessonPayload } from '@/lib/server/lesson';
 import {
@@ -95,6 +104,19 @@ export const GET = route(async (request) => {
     if (!order) throw new HttpError(404, 'Pesanan tidak ditemukan.');
     return json(order);
   }
+  if (parts[0] === 'orders' && parts[2] === 'proof' && parts.length === 3) {
+    const attemptId = new URL(request.url).searchParams.get('attemptId');
+    return json(await getOrderProofAccess(actor, uuid.parse(parts[1]), attemptId));
+  }
+  if (parts[0] === 'admin' && parts[1] === 'manual-transfers' && parts.length === 2) {
+    const params = new URL(request.url).searchParams;
+    return json({
+      items: await listManualTransfersForAdmin(actor, {
+        status: params.get('status') || undefined,
+        q: params.get('q') || undefined,
+      }),
+    });
+  }
   if (parts[0] === 'studio' && parts[1] === 'course' && parts.length === 3)
     return json(await studioCourse(actor, uuid.parse(parts[2])));
   throw new HttpError(404, 'Endpoint tidak ditemukan.');
@@ -140,9 +162,70 @@ export const POST = route(async (request) => {
   await rateLimit(`mutation:${actor.id}`, 100);
   const input = await body(request);
   if (parts[0] === 'orders' && parts.length === 1) {
-    const { courseId } = z.object({ courseId: uuid }).parse(input);
+    const p = z
+      .object({
+        courseId: uuid,
+        paymentMethod: z.enum(['doku_qris', 'manual_transfer']).optional(),
+      })
+      .parse(input);
     await rateLimit(`checkout:${actor.id}`, 8);
-    return json(await createOrder(actor, courseId));
+    return json(await createOrder(actor, p.courseId, p.paymentMethod));
+  }
+  if (parts[0] === 'orders' && parts[2] === 'proof' && parts[3] === 'start' && parts.length === 4) {
+    await rateLimit(`proof-upload:${actor.id}`, 15);
+    const p = z
+      .object({
+        filename: z.string().trim().min(1).max(200),
+        contentType: z.string().trim().min(1).max(100),
+        size: z.number().int().positive(),
+      })
+      .parse(input);
+    return json(await startOrderProofUpload(actor, uuid.parse(parts[1]), p));
+  }
+  if (parts[0] === 'orders' && parts[2] === 'proof' && parts.length === 3) {
+    await rateLimit(`proof-submit:${actor.id}`, 15);
+    const p = z
+      .object({
+        objectKey: z.string().trim().min(10).max(500),
+        senderName: z.string().trim().min(2).max(120),
+        senderBank: z.string().trim().min(2).max(80),
+        transferAmountClaimed: z.number().int().positive().max(100000000),
+        transferDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        transferNote: z.string().trim().max(500).default(''),
+      })
+      .parse(input);
+    return json({ order: await commitManualTransferProof(actor, uuid.parse(parts[1]), p) });
+  }
+  if (
+    parts[0] === 'admin' &&
+    parts[1] === 'manual-transfers' &&
+    parts[3] === 'verify' &&
+    parts.length === 4
+  ) {
+    const p = z.object({ note: z.string().trim().max(1000).default('') }).parse(input);
+    return json(await verifyManualTransfer(actor, uuid.parse(parts[2]), p.note));
+  }
+  if (
+    parts[0] === 'admin' &&
+    parts[1] === 'manual-transfers' &&
+    parts[3] === 'reject' &&
+    parts.length === 4
+  ) {
+    const p = z
+      .object({
+        reason: z.string().trim().min(5).max(1000),
+        note: z.string().trim().max(1000).default(''),
+      })
+      .parse(input);
+    return json(await rejectManualTransfer(actor, uuid.parse(parts[2]), p.reason, p.note));
+  }
+  if (
+    parts[0] === 'admin' &&
+    parts[1] === 'manual-transfers' &&
+    parts[3] === 'resend-email' &&
+    parts.length === 4
+  ) {
+    return json(await resendManualTransferEmail(actor, uuid.parse(parts[2])));
   }
   if (parts[0] === 'orders' && parts[2] === 'sync') {
     await rateLimit(`sync:${actor.id}:${parts[1]}`, 1, 8);

@@ -3,10 +3,18 @@ import { randomInt } from 'node:crypto';
 import { db, must, maybe } from './supabase';
 import { HttpError } from './auth';
 import { accessActive, coursePricing } from '../domain/rules';
+import { dokuConfigured, manualTransferConfig } from './config';
 import { generateQris, queryQris } from './doku';
-import type { Actor, Order } from '../types';
+import { createManualTransferOrder } from './manual-transfers';
+import type { Actor, Order, PaymentMethod } from '../types';
 import { rpc } from './http';
-export async function createOrder(actor: Actor, courseId: string) {
+export async function createOrder(actor: Actor, courseId: string, paymentMethod?: PaymentMethod) {
+  const chosenMethod: PaymentMethod =
+    paymentMethod ||
+    (!dokuConfigured() && manualTransferConfig().configured ? 'manual_transfer' : 'doku_qris');
+  if (chosenMethod === 'manual_transfer') {
+    return createManualTransferOrder(actor, courseId);
+  }
   const course = maybe(
     await db()
       .from('courses')
@@ -30,6 +38,35 @@ export async function createOrder(actor: Actor, courseId: string) {
   if (pricing.finalPrice === 0) {
     await rpc('kw_enroll_free', { p_user: actor.id, p_course: courseId });
     return { free: true, courseId };
+  }
+  const activeManual = maybe(
+    await db()
+      .from('orders')
+      .select('id,status,expires_at')
+      .eq('user_id', actor.id)
+      .eq('course_id', courseId)
+      .in('status', ['awaiting_transfer', 'pending_verification'])
+      .limit(1)
+      .maybeSingle(),
+  );
+  if (activeManual) {
+    if (
+      activeManual.status === 'awaiting_transfer' &&
+      Date.parse(activeManual.expires_at) <= Date.now()
+    ) {
+      must(
+        await db()
+          .from('orders')
+          .update({ status: 'expired' })
+          .eq('id', activeManual.id)
+          .eq('status', 'awaiting_transfer'),
+      );
+    } else {
+      throw new HttpError(
+        409,
+        'Masih ada pesanan transfer manual yang aktif untuk kelas ini. Selesaikan di halaman pesanan Anda.',
+      );
+    }
   }
   let order: Order | null = maybe(
     await db()
@@ -74,6 +111,8 @@ export async function createOrder(actor: Actor, courseId: string) {
         course_id: courseId,
         version_id: enrollment?.version_id || course.published_version_id,
         amount: pricing.finalPrice,
+        payment_method: 'doku_qris',
+        buyer_email: actor.email || null,
         course_title: version.title,
         access_days: course.access_days,
         partner_reference: `${Date.now()}${randomInt(100000000, 999999999)}`,

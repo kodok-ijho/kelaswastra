@@ -52,6 +52,7 @@ npm run test:e2e
 - Penghitungan cakupan video unik 90%, pengajuan sertifikat, peninjauan pengajar, PDF, dan verifikasi publik.
 - Draf/revisi kursus, penugasan pengajar, peninjauan dan penerbitan admin.
 - QRIS DOKU dari server, verifikasi signature dan status gateway, pemrosesan transaksi atomik/idempoten.
+- Pembayaran Transfer Bank Manual dengan unggah bukti privat (Cloudflare R2 + verifikasi magic bytes), antrean review admin atomik/idempoten, dan notifikasi email via Resend.
 - Pengelolaan kategori/peran, pencabutan akses beralasan, dan audit administratif.
 
 ## Dokumentasi

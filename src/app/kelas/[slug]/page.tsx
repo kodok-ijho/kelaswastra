@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { courseBySlug, modulesFor, enrollmentFor } from '@/lib/server/data';
 import { currentActor } from '@/lib/server/auth';
+import { dokuConfigured, manualTransferConfig } from '@/lib/server/config';
 import { FabricArt } from '@/components/brand';
 import { EnrollButton } from '@/components/actions';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,10 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
   const [modules, actor] = await Promise.all([modulesFor(course.version.id), currentActor()]);
   const enrollment = actor && !course.demo ? await enrollmentFor(actor.id, course.id) : null;
   const pricing = coursePricing(course);
+  const paymentMethods = {
+    manualTransfer: manualTransferConfig().configured,
+    dokuQris: dokuConfigured(),
+  };
   return (
     <>
       <section className="detail-heading">
@@ -127,7 +132,11 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
                 ) : course.status === 'archived' ? (
                   <div className="notice">Pendaftaran kelas ini sudah ditutup.</div>
                 ) : actor ? (
-                  <EnrollButton courseId={course.id} price={pricing.finalPrice} />
+                  <EnrollButton
+                    courseId={course.id}
+                    price={pricing.finalPrice}
+                    methods={paymentMethods}
+                  />
                 ) : (
                   <Button asChild className="full-width">
                     <Link href={`/masuk?next=${encodeURIComponent(`/kelas/${course.slug}`)}`}>

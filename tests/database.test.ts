@@ -571,4 +571,132 @@ describe('database authorization and atomic workflows', () => {
       )[0].eff,
     ).toBe(200000);
   });
+  it('enforces manual transfer proof lifecycle, duplicate-order guard, atomic verify/reject, idempotency, and RLS', async () => {
+    const f = await fixture();
+    const oid = randomUUID();
+    const ref = `KW-20261220-${oid.slice(0, 6).toUpperCase()}`;
+    await sql(
+      "insert into orders(id,user_id,course_id,version_id,amount,access_days,course_title,payment_method,status,transfer_reference_code,buyer_email,partner_reference,expires_at) values($1,$2,$3,$4,200000,30,'Kelas uji wastra','manual_transfer','awaiting_transfer',$5,'peserta@example.test',$6,now()+interval '24 hours')",
+      [oid, learner, f.cid, f.vid, ref, `MT-${oid}`],
+    );
+
+    await expect(
+      sql(
+        "insert into orders(id,user_id,course_id,version_id,amount,access_days,course_title,payment_method,status,transfer_reference_code,partner_reference,expires_at) values($1,$2,$3,$4,200000,30,'Kelas uji wastra','manual_transfer','awaiting_transfer',$5,$6,now()+interval '24 hours')",
+        [randomUUID(), learner, f.cid, f.vid, `${ref}-DUP`, `MT-DUP-${oid}`],
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      sql(
+        "select submit_manual_transfer_proof($1,$2,$3,'image/jpeg',12345,'Budi','BCA',200000,'2026-12-20','',5)",
+        [outsider, oid, `payment-proofs/${outsider}/${oid}/1-a.jpg`],
+      ),
+    ).rejects.toThrow('tidak ditemukan');
+    await expect(
+      sql(
+        "select submit_manual_transfer_proof($1,$2,$3,'image/jpeg',12345,'Budi','BCA',200000,'2026-12-20','',5)",
+        [learner, oid, `payment-proofs/${outsider}/${oid}/1-spoof.jpg`],
+      ),
+    ).rejects.toThrow('tidak valid');
+
+    const key1 = `payment-proofs/${learner}/${oid}/1-proof.jpg`;
+    await sql(
+      "select submit_manual_transfer_proof($1,$2,$3,'image/jpeg',204800,'Siti','BCA',200000,'2026-12-20','Transfer pagi',5)",
+      [learner, oid, key1],
+    );
+
+    await expect(
+      sql("select verify_manual_transfer_order($1,$2,'')", [teacher, oid]),
+    ).rejects.toThrow('Hanya admin');
+    await expect(
+      sql("select reject_manual_transfer_order($1,$2,'Bukti buram','')", [learner, oid]),
+    ).rejects.toThrow('Hanya admin');
+    await expect(
+      sql("select reject_manual_transfer_order($1,$2,'no','')", [admin, oid]),
+    ).rejects.toThrow('minimal 5 karakter');
+
+    await sql(
+      "select reject_manual_transfer_order($1,$2,'Foto bukti transfer buram, nominal tidak terbaca','Cek ulang')",
+      [admin, oid],
+    );
+    expect(
+      await sql('select * from enrollments where user_id=$1 and course_id=$2', [learner, f.cid]),
+    ).toHaveLength(0);
+
+    const key2 = `payment-proofs/${learner}/${oid}/2-proof.pdf`;
+    await sql(
+      "select submit_manual_transfer_proof($1,$2,$3,'application/pdf',312000,'Siti','BCA',200000,'2026-12-20','Struk jelas',5)",
+      [learner, oid, key2],
+    );
+    expect(
+      await sql('select * from manual_transfer_proof_attempts where order_id=$1', [oid]),
+    ).toHaveLength(2);
+
+    await asUser(outsider);
+    try {
+      expect(
+        await sql('select * from manual_transfer_proof_attempts where order_id=$1', [oid]),
+      ).toHaveLength(0);
+      await expect(
+        sql("select verify_manual_transfer_order($1,$2,'')", [admin, oid]),
+      ).rejects.toThrow('permission denied');
+    } finally {
+      await reset();
+    }
+    await asUser(learner);
+    try {
+      expect(
+        await sql('select * from manual_transfer_proof_attempts where order_id=$1', [oid]),
+      ).toHaveLength(2);
+    } finally {
+      await reset();
+    }
+
+    const firstVerify = (
+      await sql<{ res: { already_verified: boolean; enrollment_id: string } }>(
+        "select verify_manual_transfer_order($1,$2,'Mutasi BCA cocok') res",
+        [admin, oid],
+      )
+    )[0].res;
+    expect(firstVerify.already_verified).toBe(false);
+    expect(firstVerify.enrollment_id).toBeTruthy();
+
+    const secondVerify = (
+      await sql<{ res: { already_verified: boolean; enrollment_id: string } }>(
+        "select verify_manual_transfer_order($1,$2,'Klik ganda') res",
+        [admin, oid],
+      )
+    )[0].res;
+    expect(secondVerify.already_verified).toBe(true);
+    expect(secondVerify.enrollment_id).toBe(firstVerify.enrollment_id);
+
+    await asUser(learner);
+    try {
+      expect(await sql('select * from lesson_contents where lesson_id=$1', [f.video])).toHaveLength(
+        1,
+      );
+    } finally {
+      await reset();
+    }
+
+    const expiredOid = randomUUID();
+    await sql(
+      "insert into orders(id,user_id,course_id,version_id,amount,access_days,course_title,payment_method,status,transfer_reference_code,partner_reference,expires_at) values($1,$2,$3,$4,200000,30,'Kelas uji wastra','manual_transfer','awaiting_transfer',$5,$6,now()-interval '1 minute')",
+      [
+        expiredOid,
+        outsider,
+        f.cid,
+        f.vid,
+        `KW-EXP-${expiredOid.slice(0, 6)}`,
+        `MT-EXP-${expiredOid}`,
+      ],
+    );
+    await expect(
+      sql(
+        "select submit_manual_transfer_proof($1,$2,$3,'image/png',50000,'Adi','BRI',200000,'2026-12-20','',5)",
+        [outsider, expiredOid, `payment-proofs/${outsider}/${expiredOid}/1-exp.png`],
+      ),
+    ).rejects.toThrow('Batas waktu');
+  });
 });

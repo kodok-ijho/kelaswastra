@@ -207,15 +207,29 @@ export default async function Dashboard() {
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id}>
-                    <td>{o.course_title}</td>
+                    <td>
+                      {o.course_title}
+                      {o.transfer_reference_code && (
+                        <small>Kode: {o.transfer_reference_code}</small>
+                      )}
+                    </td>
                     <td>{dateLabel(o.created_at)}</td>
                     <td>{rupiah(o.amount)}</td>
                     <td>
                       <span className={`badge ${o.status}`}>{statusLabel(o.status)}</span>
+                      {o.status === 'rejected' && o.rejection_reason && (
+                        <small style={{ color: '#8a3c22', marginTop: 4 }}>
+                          Alasan: {o.rejection_reason}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <Link className="text-button" href={`/checkout/${o.id}`}>
-                        Lihat detail
+                        {o.status === 'awaiting_transfer'
+                          ? 'Unggah bukti'
+                          : o.status === 'rejected'
+                            ? 'Unggah ulang bukti'
+                            : 'Lihat detail'}
                       </Link>
                     </td>
                   </tr>

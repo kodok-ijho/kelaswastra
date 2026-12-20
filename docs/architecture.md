@@ -26,9 +26,19 @@ Berkas siap tayang bersifat immutable: unggahan baru memperoleh key baru. Sampul
 
 ## Pembelian dan akses
 
-Order menyimpan harga, judul, versi, serta durasi pada saat checkout. Pendaftaran gratis dihitung sejak join; kelas berbayar sejak waktu bayar dari DOKU. Perubahan harga/durasi tidak mengubah pendaftaran yang sudah berjalan.
+Order menyimpan harga, judul, versi, serta durasi pada saat checkout (snapshot harga efektif dari database termasuk diskon aktif; nominal dari klien selalu diabaikan). Pendaftaran gratis dihitung sejak join; kelas berbayar sejak waktu bayar dari DOKU atau waktu verifikasi admin untuk transfer manual. Perubahan harga/durasi tidak mengubah pendaftaran yang sudah berjalan.
 
-Webhook harus lolos signature dan pemeriksaan ulang gateway. Grant akses dan perubahan status dilakukan dalam satu transaksi dengan row lock. Status paid tidak diturunkan oleh notifikasi pending/expired yang terlambat. Refund terverifikasi mencabut akses order terkait. Pendaftaran yang kedaluwarsa tetap menyimpan progres dan sertifikat. Pembelian ulang memperpanjang akses versi yang telah diikuti, bukan memindahkan peserta ke kurikulum baru; judul versi tersebut ditampilkan pada checkout. Penerimaan pembayaran lama tidak memperpendek masa akses yang sudah lebih panjang.
+KelasWastra mendukung dua metode pembayaran berbayar:
+
+1. **DOKU QRIS SNAP (`payment_method = 'doku_qris'`):** Webhook harus lolos signature dan pemeriksaan ulang gateway. Grant akses dan perubahan status dilakukan dalam satu transaksi dengan row lock. Status `paid` tidak diturunkan oleh notifikasi `pending`/`expired` yang terlambat. Refund terverifikasi mencabut akses order terkait.
+2. **Transfer Bank Manual (`payment_method = 'manual_transfer'`):**
+   - State machine: `awaiting_transfer` -> `pending_verification` -> `verified` atau `rejected` (boleh unggah ulang sebelum `expires_at` dan batas percobaan) atau `expired`.
+   - **Keputusan arsitektur (tanpa auto-approve kode unik):** Kode referensi `KW-YYYYMMDD-XXXXXX` hanya dipakai untuk pelacakan admin, **bukan** pemicu persetujuan otomatis. KelasWastra sengaja tidak memakai auto-approve kode unik 2 digit maupun polling/scraping email mutasi bank karena rentan tabrakan nominal, perubahan format email bank, dan risiko keamanan akses kotak masuk.
+   - Bukti transfer disimpan di bucket **Cloudflare R2 privat** (`payment-proofs/{userId}/{orderId}/{attempt}-{uuid}.{ext}`), divalidasi di server dengan pemeriksaan _magic bytes_ + ukuran aktual, dan hanya dapat dilihat oleh pemilik order atau admin via signed URL pendek (`60–300` detik, `Cache-Control: no-store`).
+   - Mutasi status dikunci `FOR UPDATE` melalui RPC `SECURITY DEFINER` (`submit_manual_transfer_proof`, `verify_manual_transfer_order`, `reject_manual_transfer_order`). `verify_manual_transfer_order` bersifat idempoten bila diklik ganda; bila peserta sebelumnya pernah memiliki akses yang dicabut (`revoked_at`), persetujuan admin atas pesanan baru akan mengaktifkan akses baru dan mencatat bendera `prior_enrollment_was_revoked: true` di `audit_logs`.
+   - Notifikasi email (Resend) dijalankan **setelah** transaksi DB sukses di-commit; kegagalan email dicatat di `approval_email_status` / `rejection_email_status` tanpa membatalkan status `verified` atau `enrollment`, dan admin dapat mengirim ulang dari dashboard.
+
+Pendaftaran yang kedaluwarsa tetap menyimpan progres dan sertifikat. Pembelian ulang memperpanjang akses versi yang telah diikuti, bukan memindahkan peserta ke kurikulum baru; judul versi tersebut ditampilkan pada checkout. Penerimaan pembayaran lama tidak memperpendek masa akses yang sudah lebih panjang.
 
 ## Progres dan sertifikat
 
@@ -44,21 +54,23 @@ Pencarian dari beranda membuka `/kelas?q=<kata-kunci>`. Katalog juga menerima `k
 
 Semua API berada di `/api` dan memberi JSON `{error: string}` untuk kegagalan, dengan status 400/401/403/404/409/429/500/502/503 sesuai kasus.
 
-| Antarmuka                                             | Kegunaan                                                                                                         |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| POST `/orders`                                        | `{courseId}`; join gratis atau buat order QRIS berdasarkan harga server                                          |
-| GET `/orders/:id`, POST `/orders/:id/sync`            | Detail milik peserta dan pemeriksaan ulang gateway                                                               |
-| POST `/payments/doku/webhook`                         | Notifikasi server DOKU bertanda tangan                                                                           |
-| GET `/lessons/:id`                                    | Konten terotorisasi, URL video sementara, dan sesi progres                                                       |
-| GET `/assets/:id`                                     | URL unduh lampiran yang terikat versi kelas peserta                                                              |
-| POST `/progress`                                      | `{sessionId,seq,from,to,position,seek}`; heartbeat idempoten                                                     |
-| POST `/reading`                                       | `{lessonId}`; selesaikan bacaan                                                                                  |
-| POST `/certificates/request`                          | `{courseId,note}`; ajukan sertifikat                                                                             |
-| POST `/certificates/review`                           | `{requestId,approve,note}`; keputusan pengajar/admin                                                             |
-| GET `/certificates/:code/pdf`                         | PDF dari sertifikat yang sudah terbit                                                                            |
-| POST `/uploads/start`, `/part`, `/complete`, `/abort` | Siklus unggah S3 langsung, termasuk multipart                                                                    |
-| GET `/studio/course/:id`                              | Draf dan aset kelas sesuai penugasan                                                                             |
-| POST `/studio/action`                                 | Operasi terdiskriminasi: create, save, submit, return, publish, revision, settings, category, instructor, revoke |
-| POST `/admin/reconcile`                               | Pemeriksaan hingga 10 order pending/expired dengan referensi DOKU                                                |
+| Antarmuka                                                                                      | Kegunaan                                                                                                         |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| POST `/orders`                                                                                 | `{courseId,paymentMethod?}`; join gratis atau buat order QRIS / Transfer Bank Manual berdasarkan harga server    |
+| GET `/orders/:id`, POST `/orders/:id/sync`                                                     | Detail milik peserta dan pemeriksaan ulang gateway DOKU                                                          |
+| POST `/orders/:id/proof/start`, POST `/orders/:id/proof`, GET `/orders/:id/proof`              | Siklus unggah bukti transfer manual privat R2 (magic-byte check) & signed URL pendek (owner/admin)               |
+| GET `/admin/manual-transfers`, POST `/admin/manual-transfers/:id/{verify,reject,resend-email}` | Antrean verifikasi transfer manual admin, approve/reject atomik, dan kirim ulang email                           |
+| POST `/payments/doku/webhook`                                                                  | Notifikasi server DOKU bertanda tangan                                                                           |
+| GET `/lessons/:id`                                                                             | Konten terotorisasi, URL video sementara, dan sesi progres                                                       |
+| GET `/assets/:id`                                                                              | URL unduh lampiran yang terikat versi kelas peserta                                                              |
+| POST `/progress`                                                                               | `{sessionId,seq,from,to,position,seek}`; heartbeat idempoten                                                     |
+| POST `/reading`                                                                                | `{lessonId}`; selesaikan bacaan                                                                                  |
+| POST `/certificates/request`                                                                   | `{courseId,note}`; ajukan sertifikat                                                                             |
+| POST `/certificates/review`                                                                    | `{requestId,approve,note}`; keputusan pengajar/admin                                                             |
+| GET `/certificates/:code/pdf`                                                                  | PDF dari sertifikat yang sudah terbit                                                                            |
+| POST `/uploads/start`, `/part`, `/complete`, `/abort`                                          | Siklus unggah S3 langsung, termasuk multipart                                                                    |
+| GET `/studio/course/:id`                                                                       | Draf dan aset kelas sesuai penugasan                                                                             |
+| POST `/studio/action`                                                                          | Operasi terdiskriminasi: create, save, submit, return, publish, revision, settings, category, instructor, revoke |
+| POST `/admin/reconcile`                                                                        | Pemeriksaan hingga 10 order pending/expired dengan referensi DOKU                                                |
 
 Semua handler memberi Cache-Control no-store; halaman dengan sesi tidak di-cache bersama. Webhook memakai kontrak respons SNAP, bukan callback browser sebagai bukti pembayaran.

@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { requirePageActor } from '@/lib/server/auth';
+import { manualTransferConfig } from '@/lib/server/config';
 import { db, maybe } from '@/lib/server/supabase';
 import { CheckoutStatus } from '@/components/checkout';
+import { ManualTransferCheckout } from '@/components/manual-transfer-checkout';
 import { accessLabel, rupiah, dateLabel } from '@/lib/domain/rules';
 import type { Order } from '@/lib/types';
 export const metadata = { title: 'Pembayaran kelas', robots: { index: false, follow: false } };
@@ -13,14 +15,17 @@ export default async function Checkout({ params }: { params: Promise<{ orderId: 
     await db().from('orders').select('*').eq('id', orderId).eq('user_id', actor.id).maybeSingle(),
   );
   if (!order) notFound();
-  const qr = order.qr_content
-    ? await QRCode.toDataURL(order.qr_content, { width: 340, margin: 2 })
-    : null;
+  const isManual = order.payment_method === 'manual_transfer';
+  const qr =
+    !isManual && order.qr_content
+      ? await QRCode.toDataURL(order.qr_content, { width: 340, margin: 2 })
+      : null;
+  const bankCfg = manualTransferConfig();
   return (
     <div className="container workspace">
       <div className="workspace-top">
         <div>
-          <h1>Selesaikan pembayaran.</h1>
+          <h1>{isManual ? 'Pembayaran transfer bank manual.' : 'Selesaikan pembayaran.'}</h1>
         </div>
       </div>
       <div className="checkout-grid">
@@ -37,8 +42,16 @@ export default async function Checkout({ params }: { params: Promise<{ orderId: 
             </div>
             <div>
               <dt>Metode</dt>
-              <dd>QRIS · DOKU</dd>
+              <dd>{isManual ? 'Transfer Bank Manual' : 'QRIS · DOKU'}</dd>
             </div>
+            {isManual && order.transfer_reference_code && (
+              <div>
+                <dt>Kode referensi</dt>
+                <dd>
+                  <strong>{order.transfer_reference_code}</strong>
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Tanggal pesanan</dt>
               <dd>{dateLabel(order.created_at)}</dd>
@@ -49,11 +62,25 @@ export default async function Checkout({ params }: { params: Promise<{ orderId: 
             </div>
           </dl>
           <div className="notice">
-            Akses kelas diberikan setelah pembayaran terkonfirmasi. Halaman ini akan memeriksa
-            status secara berkala.
+            {isManual
+              ? 'Akses kelas dibuka setelah admin memverifikasi bukti transfer Anda dan konfirmasi dikirim melalui email.'
+              : 'Akses kelas diberikan setelah pembayaran terkonfirmasi. Halaman ini akan memeriksa status secara berkala.'}
           </div>
         </div>
-        <CheckoutStatus initial={order} qrImage={qr} />
+        {isManual ? (
+          <ManualTransferCheckout
+            initial={order}
+            bank={{
+              bankName: bankCfg.bankName,
+              accountNumber: bankCfg.accountNumber,
+              accountHolder: bankCfg.accountHolder,
+              maxProofMb: bankCfg.maxProofMb,
+              maxAttempts: bankCfg.maxAttempts,
+            }}
+          />
+        ) : (
+          <CheckoutStatus initial={order} qrImage={qr} />
+        )}
       </div>
     </div>
   );

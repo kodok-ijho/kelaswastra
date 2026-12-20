@@ -70,6 +70,25 @@ QR berlaku 30 menit. Harga dan durasi disimpan saat order dibuat. Tidak ada tamb
 
 Dokumentasi primer: [QRIS](https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/qris), [SNAP signature](https://developers.doku.com/get-started-with-doku-api/signature-component/snap), [R2 signed URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [Supabase SSR](https://supabase.com/docs/guides/auth/server-side).
 
+## 4B. Transfer Bank Manual & Notifikasi Email (Resend)
+
+Metode **Transfer Bank Manual** bekerja berdampingan dengan DOKU QRIS SNAP. Peserta memilih metode transfer manual, mengunggah bukti transfer (JPG/PNG/WebP/PDF, maks. 5 MB) ke bucket **R2 privat** (`payment-proofs/{userId}/{orderId}/{attempt}-{uuid}.{ext}`), lalu admin memverifikasi manual melalui `/admin#transfer-manual`.
+
+Environment variable yang diperlukan di `.env.local` dan Vercel:
+
+- `MANUAL_TRANSFER_ENABLED=true`
+- `MANUAL_TRANSFER_BANK_NAME=` (mis. `Bank Central Asia (BCA)`)
+- `MANUAL_TRANSFER_ACCOUNT_NUMBER=` (nomor rekening tujuan)
+- `MANUAL_TRANSFER_ACCOUNT_HOLDER=` (nama pemilik rekening)
+- `MANUAL_TRANSFER_EXPIRY_HOURS=24` (masa berlaku order sebelum kedaluwarsa)
+- `MANUAL_TRANSFER_MAX_PROOF_MB=5` (batas ukuran bukti transfer dalam MB)
+- `EMAIL_PROVIDER=resend`
+- `RESEND_API_KEY=` (API key dari dashboard [Resend](https://resend.com))
+- `EMAIL_FROM=` (mis. `KelasWastra <no-reply@domain-terverifikasi.id>`)
+- `APP_BASE_URL=` (origin produksi, mis. `https://kelaswastra.vercel.app`)
+
+Jika `RESEND_API_KEY` atau `EMAIL_FROM` belum diisi, persetujuan dan penolakan admin tetap berjalan normal dan status email dicatat sebagai `skipped` tanpa membatalkan akses peserta.
+
 ## 5. Deploy Vercel
 
 KelasWastra dideploy sebagai **satu proyek Next.js**, mencakup halaman, autentikasi, API, pembayaran, dan generator PDF sertifikat. Tidak membutuhkan Vercel Services atau binding antarlayanan. Supabase dan R2 tetap layanan eksternal sesuai konfigurasi di atas. Helper Tailscale hanya untuk mesin pengembangan dan disimpan di luar repository.

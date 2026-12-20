@@ -16,7 +16,11 @@ export const currentActor = cache(async (): Promise<Actor | null> => {
     db().from('user_roles').select('role').eq('user_id', user.id),
   ]);
   const profile = must(p);
-  return { ...profile, roles: must(r).map((x) => x.role as Role) };
+  return {
+    ...profile,
+    email: user.email || null,
+    roles: must(r).map((x) => x.role as Role),
+  };
 });
 export async function requireActor() {
   const actor = await currentActor();

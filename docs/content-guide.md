@@ -21,6 +21,18 @@ Mengarsipkan kelas menghentikan pendaftaran baru tanpa menghapus akses peserta l
 
 Gunakan halaman pesanan untuk menelusuri QRIS. Pemeriksaan status admin tidak memaksa pembayaran menjadi sukses; tetap mengambil status aktual dari DOKU. Pencabutan akses manual membutuhkan alasan dan tercatat pada audit.
 
+## SOP Verifikasi Transfer Bank Manual (Admin)
+
+1. Buka `/admin#transfer-manual` (antrean default menampilkan pesanan berstatus **Menunggu verifikasi**).
+2. Klik **Lihat bukti** untuk memeriksa gambar/PDF bukti transfer melalui tautan aman sementara.
+3. Cocokkan langsung dengan **mutasi rekening bank sebenarnya**:
+   - Nominal transfer cocok dengan tagihan (perhatikan peringatan bila nominal klaim berbeda).
+   - Tanggal transfer dan nama pengirim sesuai mutasi masuk.
+   - Pastikan bukti transfer tidak duplikat dengan pesanan lain.
+4. Jika valid, klik **Setujui** lalu **Konfirmasi setujui & aktifkan akses**. Akses kelas langsung terbuka otomatis dan email konfirmasi dikirim ke peserta.
+5. Jika bukti buram, nominal kurang, atau mutasi tidak ditemukan, klik **Tolak** dan tuliskan **alasan penolakan yang jelas** agar peserta bisa mengunggah ulang bukti yang benar selama batas waktu belum habis.
+6. Jika indikator email menunjukkan **Email gagal terkirim**, klik **Kirim ulang email** setelah memeriksa konfigurasi Resend. Akses peserta tetap aktif meskipun email gagal.
+
 ## Aset visual
 
 - `public/images/loom.jpg`: Tatiana Tochilova, foto alat tenun dari [Unsplash](https://unsplash.com/photos/a-close-up-of-an-old-weaving-machine-4s4C2SWk5HE). Gunakan sebagai ilustrasi editorial; tidak mengesankan dukungan fotografer.
