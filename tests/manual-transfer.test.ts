@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { detectProofMime } from '../src/lib/domain/rules';
 import {
+  SmtpEmailProvider,
   manualTransferAdminAlertEmail,
   manualTransferApprovedEmail,
   manualTransferRejectedEmail,
@@ -176,6 +177,61 @@ describe('email notification layer', () => {
     expect(alert.text).toContain('PERHATIAN: BERBEDA DARI TAGIHAN');
     expect(alert.html).toContain('https://kelaswastra.vercel.app/admin#transfer-manual');
     expect(alert.html).not.toContain('\u2014');
+  });
+
+  it('resolves Gmail SMTP provider and sends or reports failed without throwing', async () => {
+    vi.stubEnv('EMAIL_PROVIDER', 'gmail');
+    vi.stubEnv('SMTP_USER', 'kelaswastra@gmail.com');
+    vi.stubEnv('SMTP_PASS', 'abcd efgh ijkl mnop');
+    vi.stubEnv('EMAIL_FROM', '');
+    expect(resolveEmailProvider()).toBeInstanceOf(SmtpEmailProvider);
+
+    const okTransport = {
+      sendMail: vi.fn().mockResolvedValue({ messageId: '<msg-1@gmail.com>' }),
+    };
+    const provider = new SmtpEmailProvider(
+      {
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        user: 'kelaswastra@gmail.com',
+        pass: 'abcd efgh ijkl mnop',
+        from: 'KelasWastra <kelaswastra@gmail.com>',
+      },
+      okTransport as never,
+    );
+    const msg = manualTransferApprovedEmail({
+      to: 'peserta@example.test',
+      learnerName: 'Rina',
+      courseTitle: 'Perjalanan Fashion Nusantara',
+      referenceCode: 'KW-20261221-SMTP01',
+      amount: 25000,
+      courseUrl: 'https://kelaswastra.vercel.app/belajar/123',
+      dashboardUrl: 'https://kelaswastra.vercel.app/dashboard',
+    });
+    expect(await provider.send(msg)).toEqual({
+      status: 'sent',
+      messageId: '<msg-1@gmail.com>',
+    });
+
+    const failTransport = {
+      sendMail: vi.fn().mockRejectedValue(new Error('535 Invalid credentials')),
+    };
+    const failing = new SmtpEmailProvider(
+      {
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        user: 'kelaswastra@gmail.com',
+        pass: 'wrong',
+        from: 'KelasWastra <kelaswastra@gmail.com>',
+      },
+      failTransport as never,
+    );
+    expect(await failing.send(msg)).toEqual({
+      status: 'failed',
+      error: '535 Invalid credentials',
+    });
   });
 });
 
