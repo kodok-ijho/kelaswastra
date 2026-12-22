@@ -17,6 +17,7 @@ import { currentActor } from '@/lib/server/auth';
 import { dokuConfigured, manualTransferConfig } from '@/lib/server/config';
 import { FabricArt } from '@/components/brand';
 import { EnrollButton } from '@/components/actions';
+import { ScrollToTop } from '@/components/scroll-to-top';
 import { Button } from '@/components/ui/button';
 import {
   coursePricing,
@@ -41,7 +42,8 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
     dokuQris: dokuConfigured(),
   };
   return (
-    <>
+    <div className="course-detail-page">
+      <ScrollToTop />
       <section className="detail-heading">
         <div className="container">
           <div className="breadcrumb">
@@ -226,6 +228,6 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
           </p>
         </aside>
       </div>
-    </>
+    </div>
   );
 }

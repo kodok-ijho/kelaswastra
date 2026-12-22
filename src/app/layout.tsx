@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const actor = await currentActor();
   return (
-    <html lang="id">
+    <html lang="id" data-scroll-behavior="smooth">
       <body>
         <a href="#main" className="skip-link">
           Lewati ke konten

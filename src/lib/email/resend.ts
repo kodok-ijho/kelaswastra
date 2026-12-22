@@ -5,6 +5,7 @@ export class ResendEmailProvider implements EmailProvider {
     private readonly apiKey: string,
     private readonly from: string,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly replyTo?: string,
   ) {}
 
   async send(message: EmailMessage): Promise<EmailSendResult> {
@@ -18,6 +19,7 @@ export class ResendEmailProvider implements EmailProvider {
         body: JSON.stringify({
           from: this.from,
           to: [message.to],
+          ...(this.replyTo ? { reply_to: this.replyTo } : {}),
           subject: message.subject,
           html: message.html,
           text: message.text,

@@ -8,6 +8,7 @@ export type SmtpConfig = {
   user: string;
   pass: string;
   from: string;
+  replyTo?: string;
 };
 
 export function createSmtpTransporter(config: SmtpConfig): Transporter {
@@ -40,6 +41,7 @@ export class SmtpEmailProvider implements EmailProvider {
       const info = await this.transporter.sendMail({
         from: this.config.from,
         to: message.to,
+        ...(this.config.replyTo ? { replyTo: this.config.replyTo } : {}),
         subject: message.subject,
         html: message.html,
         text: message.text,

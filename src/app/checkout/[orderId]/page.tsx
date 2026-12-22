@@ -5,6 +5,7 @@ import { manualTransferConfig } from '@/lib/server/config';
 import { db, maybe } from '@/lib/server/supabase';
 import { CheckoutStatus } from '@/components/checkout';
 import { ManualTransferCheckout } from '@/components/manual-transfer-checkout';
+import { ScrollToTop } from '@/components/scroll-to-top';
 import { accessLabel, rupiah, dateLabel } from '@/lib/domain/rules';
 import type { Order } from '@/lib/types';
 export const metadata = { title: 'Pembayaran kelas', robots: { index: false, follow: false } };
@@ -23,6 +24,7 @@ export default async function Checkout({ params }: { params: Promise<{ orderId: 
   const bankCfg = manualTransferConfig();
   return (
     <div className="container workspace">
+      <ScrollToTop />
       <div className="workspace-top">
         <div>
           <h1>{isManual ? 'Pembayaran transfer bank manual.' : 'Selesaikan pembayaran.'}</h1>

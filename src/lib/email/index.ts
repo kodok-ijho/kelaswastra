@@ -23,14 +23,16 @@ function readSmtpConfig(): SmtpConfig | null {
   const secure =
     rawSecure === 'true' ? true : rawSecure === 'false' ? false : port === 465;
   const from = (process.env.EMAIL_FROM || '').trim() || `KelasWastra <${user}>`;
+  const replyTo = (process.env.EMAIL_REPLY_TO || '').trim() || undefined;
 
-  return { host, port, secure, user, pass, from };
+  return { host, port, secure, user, pass, from, replyTo };
 }
 
 export function resolveEmailProvider(): EmailProvider {
   const explicitProvider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   const from = (process.env.EMAIL_FROM || '').trim();
+  const replyTo = (process.env.EMAIL_REPLY_TO || '').trim() || undefined;
   const smtp = readSmtpConfig();
 
   if (explicitProvider === 'gmail' || explicitProvider === 'smtp') {
@@ -39,12 +41,12 @@ export function resolveEmailProvider(): EmailProvider {
   }
 
   if (explicitProvider === 'resend') {
-    if (resendKey && from) return new ResendEmailProvider(resendKey, from);
+    if (resendKey && from) return new ResendEmailProvider(resendKey, from, fetch, replyTo);
     return new NoopEmailProvider('Konfigurasi RESEND_API_KEY atau EMAIL_FROM belum diisi.');
   }
 
   if (smtp) return new SmtpEmailProvider(smtp);
-  if (resendKey && from) return new ResendEmailProvider(resendKey, from);
+  if (resendKey && from) return new ResendEmailProvider(resendKey, from, fetch, replyTo);
 
   return new NoopEmailProvider('Konfigurasi layanan email (SMTP atau Resend) belum diisi.');
 }
