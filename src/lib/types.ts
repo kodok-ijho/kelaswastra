@@ -97,6 +97,7 @@ export type Order = {
   proof_attempt_count?: number;
   sender_name?: string | null;
   sender_bank?: string | null;
+  sender_phone?: string | null;
   transfer_amount_claimed?: number | null;
   transfer_date?: string | null;
   transfer_note?: string | null;
@@ -121,6 +122,7 @@ export type ManualTransferProofAttempt = {
   size_bytes: number;
   sender_name: string;
   sender_bank: string;
+  sender_phone?: string | null;
   transfer_amount_claimed: number;
   transfer_date: string;
   transfer_note: string;

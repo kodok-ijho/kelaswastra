@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, ExternalLink, FileText, Upload as UploadIcon } from 'lucide-react';
 import { api } from '@/lib/utils';
-import { dateTimeLabel, jakartaDateInput, rupiah, statusLabel } from '@/lib/domain/rules';
+import {
+  dateTimeLabel,
+  jakartaDateInput,
+  normalizeWhatsAppPhone,
+  rupiah,
+  statusLabel,
+} from '@/lib/domain/rules';
 import type { Order } from '@/lib/types';
 import { Button } from './ui/button';
 
@@ -30,6 +36,7 @@ export function ManualTransferCheckout({ initial, bank }: { initial: Order; bank
   const [copied, setCopied] = useState(false);
   const [senderName, setSenderName] = useState(initial.sender_name || '');
   const [senderBank, setSenderBank] = useState(initial.sender_bank || '');
+  const [senderPhone, setSenderPhone] = useState(initial.sender_phone || '');
   const [claimedAmount, setClaimedAmount] = useState(
     String(initial.transfer_amount_claimed || initial.amount),
   );
@@ -83,6 +90,10 @@ export function ManualTransferCheckout({ initial, bank }: { initial: Order; bank
       setError('Nominal transfer harus berupa angka bulat positif.');
       return;
     }
+    if (!normalizeWhatsAppPhone(senderPhone)) {
+      setError('Masukkan nomor WhatsApp yang valid (contoh: 081234567890).');
+      return;
+    }
 
     setBusy(true);
     try {
@@ -112,6 +123,7 @@ export function ManualTransferCheckout({ initial, bank }: { initial: Order; bank
         objectKey: started.objectKey,
         senderName,
         senderBank,
+        senderPhone,
         transferAmountClaimed: parsedAmount,
         transferDate,
         transferNote,
@@ -253,6 +265,12 @@ export function ManualTransferCheckout({ initial, bank }: { initial: Order; bank
                     {order.sender_name} ({order.sender_bank})
                   </dd>
                 </div>
+                {order.sender_phone && (
+                  <div>
+                    <dt>Nomor WhatsApp</dt>
+                    <dd>{order.sender_phone}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Nominal dilaporkan</dt>
                   <dd>
@@ -326,6 +344,23 @@ export function ManualTransferCheckout({ initial, bank }: { initial: Order; bank
                   onChange={(e) => setSenderBank(e.target.value)}
                   placeholder="Contoh: BCA, Mandiri, BRI, BNI"
                 />
+              </label>
+              <label className="field">
+                Nomor WhatsApp aktif *
+                <input
+                  required
+                  type="tel"
+                  inputMode="tel"
+                  minLength={9}
+                  maxLength={30}
+                  value={senderPhone}
+                  onChange={(e) => setSenderPhone(e.target.value)}
+                  placeholder="Contoh: 081234567890"
+                />
+                <small className="field-hint">
+                  Digunakan admin untuk mengirim konfirmasi aktivasi kelas lewat WhatsApp jika email
+                  masuk ke folder Spam.
+                </small>
               </label>
               <div className="form-grid">
                 <label className="field">

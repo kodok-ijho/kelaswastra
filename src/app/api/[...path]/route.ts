@@ -189,6 +189,7 @@ export const POST = route(async (request) => {
         objectKey: z.string().trim().min(10).max(500),
         senderName: z.string().trim().min(2).max(120),
         senderBank: z.string().trim().min(2).max(80),
+        senderPhone: z.string().trim().max(30).default(''),
         transferAmountClaimed: z.number().int().positive().max(100000000),
         transferDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         transferNote: z.string().trim().max(500).default(''),

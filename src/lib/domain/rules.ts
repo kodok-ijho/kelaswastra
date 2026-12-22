@@ -275,3 +275,73 @@ export const PROOF_MIME_EXT: Record<
   'image/webp': ['webp'],
   'application/pdf': ['pdf'],
 };
+
+export function normalizeWhatsAppPhone(raw: string | null | undefined): string | null {
+  const digits = (raw || '').replace(/[^\d]/g, '');
+  if (!digits) return null;
+  let normalized = digits;
+  if (normalized.startsWith('00')) {
+    normalized = normalized.slice(2);
+  } else if (normalized.startsWith('0')) {
+    normalized = `62${normalized.slice(1)}`;
+  } else if (normalized.startsWith('8')) {
+    normalized = `62${normalized}`;
+  }
+  if (normalized.length < 9 || normalized.length > 15) return null;
+  return normalized;
+}
+
+export function buildManualTransferWhatsAppUrl(params: {
+  phone: string | null | undefined;
+  status: string;
+  learnerName: string;
+  learnerEmail?: string | null;
+  courseTitle: string;
+  referenceCode: string;
+  courseUrl: string;
+  checkoutUrl: string;
+  rejectionReason?: string | null;
+}): string | null {
+  const normalized = normalizeWhatsAppPhone(params.phone);
+  if (!normalized) return null;
+  const name = (params.learnerName || 'Peserta').trim();
+  const ref = params.referenceCode;
+  const lines: string[] = [];
+
+  if (params.status === 'verified') {
+    lines.push(
+      `Halo Bapak/Ibu ${name},`,
+      '',
+      `Pembayaran Anda untuk kelas *${params.courseTitle}* (Kode: ${ref}) sudah kami verifikasi dan kelas sudah *AKTIF*.`,
+      '',
+      'Silakan langsung mulai belajar di sini:',
+      params.courseUrl,
+    );
+    if (params.learnerEmail) {
+      lines.push('', `Pastikan masuk menggunakan akun Google: ${params.learnerEmail}`);
+    }
+    lines.push('', 'Selamat belajar bersama KelasWastra.');
+  } else if (params.status === 'rejected') {
+    lines.push(
+      `Halo Bapak/Ibu ${name},`,
+      '',
+      `Mohon maaf, bukti transfer untuk kelas *${params.courseTitle}* (Kode: ${ref}) belum dapat kami setujui.`,
+    );
+    if (params.rejectionReason) {
+      lines.push('', `Alasan: ${params.rejectionReason}`);
+    }
+    lines.push(
+      '',
+      'Silakan unggah ulang foto bukti transfer yang jelas melalui tautan berikut:',
+      params.checkoutUrl,
+    );
+  } else {
+    lines.push(
+      `Halo Bapak/Ibu ${name},`,
+      '',
+      `Kami dari admin KelasWastra terkait pesanan kelas *${params.courseTitle}* (Kode: ${ref}).`,
+    );
+  }
+
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(lines.join('\n'))}`;
+}

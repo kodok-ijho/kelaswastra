@@ -2,9 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, Eye, FileText, Mail, Search, X } from 'lucide-react';
+import { ExternalLink, Eye, FileText, Mail, MessageCircle, Search, X } from 'lucide-react';
 import { api } from '@/lib/utils';
-import { dateTimeLabel, emailStatusLabel, rupiah, statusLabel } from '@/lib/domain/rules';
+import {
+  buildManualTransferWhatsAppUrl,
+  dateTimeLabel,
+  emailStatusLabel,
+  rupiah,
+  statusLabel,
+} from '@/lib/domain/rules';
 import type { AdminManualTransferRow } from '@/lib/server/manual-transfers';
 import { Button } from './ui/button';
 
@@ -35,7 +41,13 @@ const STATUS_OPTIONS = [
   { value: 'expired', label: 'Kedaluwarsa' },
 ];
 
-export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManualTransferRow[] }) {
+export function ManualTransferAdmin({
+  initialItems,
+  appBaseUrl,
+}: {
+  initialItems: AdminManualTransferRow[];
+  appBaseUrl: string;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<AdminManualTransferRow[]>(initialItems);
   const [statusFilter, setStatusFilter] = useState('pending_verification');
@@ -43,6 +55,7 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
   const [loadingList, setLoadingList] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [lastActionWa, setLastActionWa] = useState<{ label: string; url: string } | null>(null);
 
   const [previewOrder, setPreviewOrder] = useState<AdminManualTransferRow | null>(null);
   const [previewData, setPreviewData] = useState<ProofData | null>(null);
@@ -104,10 +117,27 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
     }
   }
 
+  function makeWhatsAppUrl(item: AdminManualTransferRow) {
+    const base = appBaseUrl.replace(/\/$/, '');
+    return buildManualTransferWhatsAppUrl({
+      phone: item.sender_phone,
+      status: item.status,
+      learnerName: item.learner_name || item.sender_name || 'Peserta',
+      learnerEmail: item.learner_email || item.buyer_email || null,
+      courseTitle: item.course_title,
+      referenceCode: item.transfer_reference_code || item.id,
+      courseUrl: `${base}/belajar/${item.course_id}`,
+      checkoutUrl: `${base}/checkout/${item.id}`,
+      rejectionReason: item.rejection_reason,
+    });
+  }
+
   async function handleVerify(orderId: string) {
+    const targetItem = items.find((item) => item.id === orderId) || null;
     setBusyId(orderId);
     setError('');
     setNotice('');
+    setLastActionWa(null);
     try {
       const res = await api<{
         order: AdminManualTransferRow;
@@ -122,6 +152,18 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
             ? `Akses aktif, tetapi email gagal terkirim (${res.email.error || 'cek log'}). Gunakan tombol kirim ulang.`
             : 'Akses kelas aktif (pengiriman email dilewati karena konfigurasi email belum diisi).';
       setNotice(`Pesanan disetujui. ${emailSummary}`);
+      const merged: AdminManualTransferRow = {
+        ...res.order,
+        learner_name: targetItem?.learner_name || res.order.sender_name || 'Peserta',
+        learner_email: targetItem?.learner_email || res.order.buyer_email || null,
+      };
+      const waUrl = makeWhatsAppUrl(merged);
+      if (waUrl) {
+        setLastActionWa({
+          label: `Kirim WA konfirmasi ke ${merged.learner_name}`,
+          url: waUrl,
+        });
+      }
       await fetchList(statusFilter, query);
       router.refresh();
     } catch (err) {
@@ -134,9 +176,11 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
   async function handleReject(event: React.FormEvent) {
     event.preventDefault();
     if (!rejectOrder) return;
+    const targetItem = rejectOrder;
     setBusyId(rejectOrder.id);
     setError('');
     setNotice('');
+    setLastActionWa(null);
     try {
       const res = await api<{
         order: AdminManualTransferRow;
@@ -155,6 +199,18 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
             ? `Status ditolak tersimpan, tetapi email gagal (${res.email.error || 'cek log'}).`
             : 'Status ditolak tersimpan.';
       setNotice(`Pesanan ditolak. ${emailSummary}`);
+      const merged: AdminManualTransferRow = {
+        ...res.order,
+        learner_name: targetItem.learner_name || res.order.sender_name || 'Peserta',
+        learner_email: targetItem.learner_email || res.order.buyer_email || null,
+      };
+      const waUrl = makeWhatsAppUrl(merged);
+      if (waUrl) {
+        setLastActionWa({
+          label: `Kirim WA info penolakan ke ${merged.learner_name}`,
+          url: waUrl,
+        });
+      }
       await fetchList(statusFilter, query);
       router.refresh();
     } catch (err) {
@@ -249,9 +305,25 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
       </form>
 
       {notice && (
-        <p className="form-success" role="status" style={{ marginBottom: 14 }}>
-          {notice}
-        </p>
+        <div className="notice" role="status" style={{ marginBottom: 14 }}>
+          <p className="form-success" style={{ margin: 0 }}>
+            {notice}
+          </p>
+          {lastActionWa && (
+            <div style={{ marginTop: 10 }}>
+              <a
+                href={lastActionWa.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="button button-primary button-small"
+              >
+                <MessageCircle size={15} aria-hidden="true" />
+                {lastActionWa.label}
+                <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            </div>
+          )}
+        </div>
       )}
       {error && (
         <p className="form-error" role="alert" style={{ marginBottom: 14 }}>
@@ -280,6 +352,13 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
                   : null;
             const canResend =
               (item.status === 'verified' || item.status === 'rejected') && emailStatus !== 'sent';
+            const waUrl = makeWhatsAppUrl(item);
+            const waLabel =
+              item.status === 'verified'
+                ? 'Kirim WA konfirmasi'
+                : item.status === 'rejected'
+                  ? 'Kirim WA penolakan'
+                  : 'Hubungi via WA';
 
             return (
               <article key={item.id} className="manual-admin-card">
@@ -314,6 +393,11 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
                       <strong>Pengirim:</strong> {item.sender_name || '-'} (
                       {item.sender_bank || '-'})
                     </span>
+                    {item.sender_phone && (
+                      <span>
+                        <strong>WhatsApp:</strong> {item.sender_phone}
+                      </span>
+                    )}
                     <span>
                       <strong>Nominal klaim:</strong>{' '}
                       {item.transfer_amount_claimed ? rupiah(item.transfer_amount_claimed) : '-'}
@@ -397,6 +481,18 @@ export function ManualTransferAdmin({ initialItems }: { initialItems: AdminManua
                       <Mail size={14} aria-hidden="true" />
                       Kirim ulang email
                     </Button>
+                  )}
+                  {waUrl && (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="button button-outline button-small"
+                    >
+                      <MessageCircle size={14} aria-hidden="true" />
+                      {waLabel}
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
                   )}
                 </div>
 

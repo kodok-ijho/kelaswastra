@@ -1,5 +1,9 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { detectProofMime } from '../src/lib/domain/rules';
+import {
+  buildManualTransferWhatsAppUrl,
+  detectProofMime,
+  normalizeWhatsAppPhone,
+} from '../src/lib/domain/rules';
 import {
   SmtpEmailProvider,
   manualTransferAdminAlertEmail,
@@ -177,6 +181,44 @@ describe('email notification layer', () => {
     expect(alert.text).toContain('PERHATIAN: BERBEDA DARI TAGIHAN');
     expect(alert.html).toContain('https://kelaswastra.vercel.app/admin#transfer-manual');
     expect(alert.html).not.toContain('\u2014');
+  });
+
+  it('normalizes Indonesian phone numbers and builds WhatsApp web/app links', () => {
+    expect(normalizeWhatsAppPhone('0812-3456-7890')).toBe('6281234567890');
+    expect(normalizeWhatsAppPhone('+62 812 3456 7890')).toBe('6281234567890');
+    expect(normalizeWhatsAppPhone('81234567890')).toBe('6281234567890');
+    expect(normalizeWhatsAppPhone('123')).toBeNull();
+    expect(normalizeWhatsAppPhone('')).toBeNull();
+
+    const verifiedUrl = buildManualTransferWhatsAppUrl({
+      phone: '0812-3456-7890',
+      status: 'verified',
+      learnerName: 'Siti Aminah',
+      learnerEmail: 'siti@gmail.com',
+      courseTitle: 'Perjalanan Fashion Nusantara',
+      referenceCode: 'KW-20261222-ABC123',
+      courseUrl: 'https://kelaswastra.vercel.app/belajar/course-1',
+      checkoutUrl: 'https://kelaswastra.vercel.app/checkout/order-1',
+    });
+    expect(verifiedUrl).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/);
+    const decodedVerified = decodeURIComponent(verifiedUrl!.split('?text=')[1]);
+    expect(decodedVerified).toContain('Siti Aminah');
+    expect(decodedVerified).toContain('KW-20261222-ABC123');
+    expect(decodedVerified).toContain('https://kelaswastra.vercel.app/belajar/course-1');
+
+    const rejectedUrl = buildManualTransferWhatsAppUrl({
+      phone: '0812-3456-7890',
+      status: 'rejected',
+      learnerName: 'Siti Aminah',
+      courseTitle: 'Perjalanan Fashion Nusantara',
+      referenceCode: 'KW-20261222-ABC123',
+      courseUrl: 'https://kelaswastra.vercel.app/belajar/course-1',
+      checkoutUrl: 'https://kelaswastra.vercel.app/checkout/order-1',
+      rejectionReason: 'Foto bukti buram',
+    });
+    const decodedRejected = decodeURIComponent(rejectedUrl!.split('?text=')[1]);
+    expect(decodedRejected).toContain('Foto bukti buram');
+    expect(decodedRejected).toContain('https://kelaswastra.vercel.app/checkout/order-1');
   });
 
   it('resolves Gmail SMTP provider and sends or reports failed without throwing', async () => {

@@ -126,6 +126,7 @@ export function manualTransferAdminAlertEmail(params: {
   claimedAmount: number;
   senderName: string;
   senderBank: string;
+  senderPhone?: string | null;
   transferDate: string;
   transferNote?: string | null;
   attemptNumber: number;
@@ -140,6 +141,7 @@ export function manualTransferAdminAlertEmail(params: {
   const safeRef = escapeHtml(params.referenceCode);
   const safeSender = escapeHtml(params.senderName);
   const safeBank = escapeHtml(params.senderBank);
+  const safePhone = params.senderPhone ? escapeHtml(params.senderPhone) : '-';
   const safeDate = escapeHtml(params.transferDate);
   const safeNote = params.transferNote ? escapeHtml(params.transferNote) : '';
 
@@ -154,6 +156,7 @@ export function manualTransferAdminAlertEmail(params: {
     `Tagihan kelas: ${formattedOrder}`,
     `Nominal dilaporkan: ${formattedClaimed}${mismatch ? ' [PERHATIAN: BERBEDA DARI TAGIHAN]' : ''}`,
     `Pengirim: ${params.senderName} (${params.senderBank})`,
+    ...(params.senderPhone ? [`WhatsApp peserta: ${params.senderPhone}`] : []),
     `Tanggal transfer: ${params.transferDate}`,
     ...(params.transferNote ? [`Catatan peserta: ${params.transferNote}`] : []),
     '',
@@ -173,6 +176,7 @@ export function manualTransferAdminAlertEmail(params: {
       <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Tagihan kelas</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right; font-weight: 600;">${escapeHtml(formattedOrder)}</td></tr>
       <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Nominal dilaporkan</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right; font-weight: 600;">${escapeHtml(formattedClaimed)}</td></tr>
       <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Pengirim</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safeSender} (${safeBank})</td></tr>
+      <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">WhatsApp peserta</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safePhone}</td></tr>
       <tr><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; color: #535c53;">Tanggal transfer</td><td style="padding: 8px 0; border-bottom: 1px solid #dedfd5; text-align: right;">${safeDate}</td></tr>
     </table>
     ${safeNote ? `<p style="margin: 0 0 16px; padding: 12px; background: #f2eee5; border-radius: 4px; font-size: 13px; color: #253c32;"><strong>Catatan peserta:</strong> ${safeNote}</p>` : ''}

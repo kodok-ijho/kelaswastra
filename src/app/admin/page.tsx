@@ -6,6 +6,7 @@ import { db, must } from '@/lib/server/supabase';
 import { CategoryForm, ReconcilePayments } from '@/components/admin-tools';
 import { ManualTransferAdmin } from '@/components/manual-transfer-admin';
 import { listManualTransfersForAdmin } from '@/lib/server/manual-transfers';
+import { appUrl } from '@/lib/server/config';
 import { ActionButton } from '@/components/actions';
 import { dateLabel, rupiah, statusLabel } from '@/lib/domain/rules';
 import type { Order, Profile } from '@/lib/types';
@@ -97,7 +98,7 @@ export default async function Admin({
           Cocokkan bukti transfer dengan mutasi rekening sebelum menyetujui. Persetujuan akan
           mengaktifkan akses kelas secara atomik dan mengirim notifikasi email ke peserta.
         </p>
-        <ManualTransferAdmin initialItems={manualTransfers} />
+        <ManualTransferAdmin initialItems={manualTransfers} appBaseUrl={appUrl()} />
       </section>
       <section id="akun" className="panel">
         <h2>Akun dan pengajar</h2>

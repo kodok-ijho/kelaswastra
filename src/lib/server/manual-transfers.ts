@@ -292,6 +292,7 @@ async function notifyAdminsProofSubmitted(
         claimedAmount: order.transfer_amount_claimed ?? order.amount,
         senderName: order.sender_name || '-',
         senderBank: order.sender_bank || '-',
+        senderPhone: order.sender_phone || null,
         transferDate: order.transfer_date || '-',
         transferNote: order.transfer_note || null,
         attemptNumber: order.proof_attempt_count ?? 1,
@@ -309,6 +310,7 @@ export async function commitManualTransferProof(
     objectKey: string;
     senderName: string;
     senderBank: string;
+    senderPhone?: string;
     transferAmountClaimed: number;
     transferDate: string;
     transferNote: string;
@@ -339,6 +341,13 @@ export async function commitManualTransferProof(
     throw new HttpError(410, 'Batas waktu pembayaran sudah berakhir. Silakan buat pesanan baru.');
   }
 
+  const rawPhone = (input.senderPhone || '').trim();
+  if (rawPhone) {
+    const { normalizeWhatsAppPhone } = await import('@/lib/domain/rules');
+    if (!normalizeWhatsAppPhone(rawPhone)) {
+      throw new HttpError(400, 'Nomor WhatsApp tidak valid. Contoh: 081234567890.');
+    }
+  }
   const verified = await verifyStoredProof(input.objectKey, cfg.maxProofBytes);
   const updated = (await rpc('submit_manual_transfer_proof', {
     p_user: actor.id,
@@ -352,6 +361,7 @@ export async function commitManualTransferProof(
     p_transfer_date: input.transferDate,
     p_transfer_note: input.transferNote,
     p_max_attempts: cfg.maxAttempts,
+    p_sender_phone: rawPhone,
   })) as Order;
   try {
     await notifyAdminsProofSubmitted(actor, updated, emailProvider);
@@ -458,6 +468,7 @@ export async function listManualTransfersForAdmin(
       row.course_title,
       row.sender_name,
       row.sender_bank,
+      row.sender_phone,
     ]
       .filter(Boolean)
       .join(' ')
